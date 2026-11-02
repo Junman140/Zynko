@@ -1,0 +1,23 @@
+[package]
+name = "zynko-pairing"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+desktop-store = ["dep:keyring"]
+
+[dependencies]
+chacha20poly1305 = "0.10"
+hkdf = "0.12"
+hmac = "0.12"
+keyring = { version = "3", optional = true, features = ["apple-native", "windows-native", "linux-native"] }
+rand = "0.8"
+rcgen = "0.13"
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+spake2 = "0.4"
+subtle = "2"
+zeroize = "1"

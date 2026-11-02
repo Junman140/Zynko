@@ -1,0 +1,22 @@
+[package]
+name = "zynko-tools"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rand = "0.8"
+serde.workspace = true
+serde_json.workspace = true
+tokio = { version = "1", features = ["full"] }
+zynko-client = { path = "../client" }
+zynko-discovery = { path = "../discovery" }
+zynko-pairing = { path = "../pairing" }
+zynko-proto = { path = "../proto" }
+zynko-server = { path = "../server" }
+zynko-state = { path = "../state" }
+
+[[bin]]
+name = "fake-camera"
+path = "src/bin/fake_camera.rs"

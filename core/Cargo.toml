@@ -1,0 +1,26 @@
+[workspace]
+	members = [
+		"crates/proto",
+		"crates/state",
+		"crates/discovery",
+		"crates/pairing",
+		"crates/server",
+		"crates/client",
+		"crates/tools",
+		"crates/ffi",
+	]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "UNLICENSED"
+publish = false
+
+[workspace.dependencies]
+base64 = "0.22"
+libc = "0.2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+flutter_rust_bridge = "=2.13.0"
+tokio = { version = "1", features = ["full"] }

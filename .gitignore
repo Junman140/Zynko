@@ -1,0 +1,23 @@
+# Rust
+/target/
+/core/target/
+
+# Flutter / Dart
+**/.dart_tool/
+**/build/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+*.iml
+.packages
+
+# Local platform configuration
+**/local.properties
+**/Generated.xcconfig
+**/ephemeral/
+/app/third_party/ndi/
+
+# Editors and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
