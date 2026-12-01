@@ -1,18 +1,33 @@
 # Zynko
 
-Cross-platform broadcast camera and live production hub. Product and technical scope are documented in [the technical overview](Mobile%20Broadcast%20Camera%20Ecosystem%20Technical%20Documentation.md); build order and acceptance slices are in the [build roadmap](Build%20Roadmap.md).
+Zynko turns an Android phone into a network camera and gives the desktop app a live production switcher. Product scope and architecture are documented in [the technical overview](Mobile%20Broadcast%20Camera%20Ecosystem%20Technical%20Documentation.md); build order and acceptance slices are in the [build roadmap](Build%20Roadmap.md).
+
+## Production program
+
+The prototype is being hardened into a supported v1. The production scope, audit, architecture
+remediation, gated roadmap, quality gates, release process, and risk register live in
+[`docs/production/`](docs/production/README.md). Start there before planning new feature work.
 
 ## Workspace
 
-- `core/` — shared Rust workspace: protocol envelope (`crates/proto`), capability/state model (`crates/state`), mDNS discovery (`crates/discovery`), PIN pairing/identity/tokens (`crates/pairing`), authenticated WebSocket server (`crates/server`), reconnecting WebSocket client (`crates/client`) and Flutter FFI (`crates/ffi`).
-- `bridge/` — Flutter plugin exposing the shared Rust core to Dart through `flutter_rust_bridge`.
-- `app/` — Flutter camera/controller app, with Android and iOS native projects.
-- `hub/` — Flutter desktop control hub for Windows and macOS (a Linux scaffold is present, but its Rust runtime integration is not enabled yet).
-- `tools/` — local test tools and the future fake camera.
+- `app/` — Flutter camera and controller app. The camera opens in a landscape preview; camera controls and image tools are grouped in Settings. Network video and hub pairing start automatically when the camera is ready.
+- `hub/` — Flutter desktop production hub. The Switcher opens first with Preview and Program monitors, Cut/Auto/FTB controls, discovered inputs, and a compact audio mixer. Inputs, discovery, profiles, pairing, permissions, and system details have dedicated screens.
+- `core/` — shared Rust protocol, state model, discovery, pairing, and WebSocket services.
+- `bridge/` — Flutter plugin that exposes the shared Rust core and native network video services.
+- `tools/` — local development utilities and the future fake camera.
 
-The Flutter app identifiers are provisional until the product identity decisions in roadmap slice F00 are closed.
+## Network setup
 
-## Build and test
+USB debugging is used to install and inspect the phone app. Live video travels over the network, so the phone and hub need to be on the same LAN with client isolation disabled. The phone advertises its camera and streams video over NDI; the hub discovers and receives available feeds automatically.
+
+Cameras announce `_bcam._tcp.local.` and hubs announce `_bhub._tcp.local.` using mDNS on UDP 5353. If devices do not appear:
+
+- Confirm both devices are on the same network and that the router allows client-to-client traffic.
+- Turn off AP/client isolation and multicast filtering.
+- Allow the hub through the desktop firewall for UDP 5353.
+- If discovery is filtered, add the camera by manual IP address and TLS fingerprint. Pairing uses a separate six-digit PIN.
+
+## Build and development
 
 ```sh
 (cd core && cargo test)
@@ -21,23 +36,10 @@ The Flutter app identifiers are provisional until the product identity decisions
 (cd bridge && flutter analyze && flutter test)
 ```
 
-Android builds require the Android SDK/NDK. iOS builds require macOS and Xcode. Windows/macOS hub release builds require their respective native toolchains.
+Android builds require the Android SDK/NDK. iOS builds require macOS and Xcode. Windows and macOS hub release builds require their respective toolchains. Linux builds are available for development and local NDI receiver integration.
 
 Rust-to-Dart bindings are generated with Flutter Rust Bridge 2.13.0:
 
 ```sh
 (cd bridge && flutter_rust_bridge_codegen generate)
 ```
-
-## Network discovery
-
-Cameras announce `_bcam._tcp.local.` and hubs announce `_bhub._tcp.local.` (mDNS, UDP 5353). The discovery integration tests advertise and browse on the machine's real LAN, so they need multicast to work (they may fail inside network-isolated containers).
-
-When devices do not appear:
-
-- Confirm phone and hub are on the same network/VLAN and that the router allows client-to-client traffic (guest networks often block it).
-- Turn off AP/client isolation and multicast/broadcast filtering on the router; use the 5 GHz band with a clean channel.
-- iOS prompts for Local Network permission on first discovery — allow it (declared in `app/ios/Runner/Info.plist`).
-- Android must hold a `WifiManager` MulticastLock while browsing (declared in the app manifest; the lock is wired up with the camera service).
-- Desktop: allow the hub through the firewall for UDP 5353.
-- Fallback when mDNS is filtered: add the camera by manual IP address and TLS fingerprint, or enter the phone's `zynko:cam?h=<ip>&p=<port>&fp=<sha256>` QR payload. The QR never contains the six-digit pairing PIN; enter that PIN separately in the hub.

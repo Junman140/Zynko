@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -13,7 +14,8 @@ use tokio_tungstenite::{
 };
 use zynko_pairing::PinnedIdentity;
 use zynko_proto::{
-    ErrorCode, LinkConfig, Message, MessageType, PROTOCOL_VERSION, ProtocolError, unix_time_ms,
+    ErrorCode, LinkConfig, MIN_SUPPORTED_PROTOCOL_VERSION, Message, MessageType, PROTOCOL_VERSION,
+    ProtocolError, unix_time_ms,
 };
 
 use crate::backoff::ExponentialBackoff;
@@ -44,6 +46,7 @@ pub struct ControlClient {
     pending: Arc<Mutex<HashMap<String, oneshot::Sender<Message>>>>,
     slider: Arc<Mutex<SliderThrottle>>,
     config: LinkConfig,
+    protocol_version: Arc<AtomicU16>,
 }
 
 impl ControlClient {
@@ -55,13 +58,15 @@ impl ControlClient {
     ) -> Result<Self, ClientError> {
         let url = url.into();
         let token = token.into();
-        let socket = handshake(&url, &token, pinned.as_ref(), &config).await?;
+        let (socket, protocol_version) = handshake(&url, &token, pinned.as_ref(), &config).await?;
+        let protocol_version = Arc::new(AtomicU16::new(protocol_version));
 
         let (events_tx, events_rx) = broadcast::channel(256);
         let (tx, rx) = mpsc::unbounded_channel();
         let pending: Arc<Mutex<HashMap<String, oneshot::Sender<Message>>>> =
             Arc::new(Mutex::new(HashMap::new()));
         let slider = Arc::new(Mutex::new(SliderThrottle::new(config.slider_window)));
+        let negotiated_version = protocol_version.clone();
         let _ = events_tx.send(LinkEvent::Connected);
 
         let client = Self {
@@ -71,6 +76,7 @@ impl ControlClient {
             pending: pending.clone(),
             slider: slider.clone(),
             config: config.clone(),
+            protocol_version,
         };
 
         tokio::spawn(async move {
@@ -79,9 +85,16 @@ impl ControlClient {
             let mut socket = Some(socket);
             loop {
                 if let Some(connected) = socket.take() {
-                    let reason =
-                        session_loop(connected, &mut rx, &events_tx, &pending, &slider, &config)
-                            .await;
+                    let reason = session_loop(
+                        connected,
+                        negotiated_version.load(Ordering::Relaxed),
+                        &mut rx,
+                        &events_tx,
+                        &pending,
+                        &slider,
+                        &config,
+                    )
+                    .await;
                     pending.lock().expect("pending lock").clear();
                     if reason == "client dropped" {
                         return;
@@ -92,8 +105,9 @@ impl ControlClient {
                     let delay = backoff.next_delay();
                     tokio::time::sleep(delay).await;
                     match handshake(&url, &token, pinned.as_ref(), &config).await {
-                        Ok(reconnected) => {
+                        Ok((reconnected, version)) => {
                             backoff.reset();
+                            negotiated_version.store(version, Ordering::Relaxed);
                             let _ = events_tx.send(LinkEvent::Connected);
                             socket = Some(reconnected);
                             break;
@@ -117,7 +131,8 @@ impl ControlClient {
 
     pub async fn request(&self, name: &str, payload: Value) -> Result<Value, ClientError> {
         let id = random_id();
-        let message = Message::command(&id, name, unix_time_ms(), payload);
+        let mut message = Message::command(&id, name, unix_time_ms(), payload);
+        message.v = self.protocol_version.load(Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
         self.pending
             .lock()
@@ -151,7 +166,8 @@ impl ControlClient {
 
     /// Throttled slider-class update: at most one message per window, newest wins.
     pub fn send_slider(&self, name: &str, payload: Value) {
-        let message = Message::command(random_id(), name, unix_time_ms(), payload);
+        let mut message = Message::command(random_id(), name, unix_time_ms(), payload);
+        message.v = self.protocol_version.load(Ordering::Relaxed);
         if let Some(message) = self
             .slider
             .lock()
@@ -174,6 +190,38 @@ async fn handshake(
     token: &str,
     pinned: Option<&PinnedIdentity>,
     config: &LinkConfig,
+) -> Result<(SharedSocket, u16), ClientError> {
+    let mut last_version_error = None;
+    for version in (MIN_SUPPORTED_PROTOCOL_VERSION..=PROTOCOL_VERSION).rev() {
+        match handshake_at_version(url, token, pinned, config, version).await {
+            Ok(socket) => return Ok((socket, version)),
+            Err(error)
+                if is_version_rejection(&error) && version > MIN_SUPPORTED_PROTOCOL_VERSION =>
+            {
+                last_version_error = Some(error);
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err(last_version_error.unwrap_or_else(|| {
+        ClientError::Rejected(ProtocolError::new(ErrorCode::UnsupportedVersion))
+    }))
+}
+
+fn is_version_rejection(error: &ClientError) -> bool {
+    matches!(
+        error,
+        ClientError::Auth(protocol_error) | ClientError::Rejected(protocol_error)
+            if protocol_error.code == ErrorCode::UnsupportedVersion
+    )
+}
+
+async fn handshake_at_version(
+    url: &str,
+    token: &str,
+    pinned: Option<&PinnedIdentity>,
+    config: &LinkConfig,
+    protocol_version: u16,
 ) -> Result<SharedSocket, ClientError> {
     let socket = if url.starts_with("wss://") {
         let pinned = pinned.ok_or_else(|| {
@@ -194,7 +242,8 @@ async fn handshake(
 
     let (mut tx, mut rx) = socket.split();
     let id = random_id();
-    let auth = Message::command(&id, "auth", unix_time_ms(), json!({ "token": token }));
+    let mut auth = Message::command(&id, "auth", unix_time_ms(), json!({ "token": token }));
+    auth.v = protocol_version;
     tx.send(WsMessage::Text(auth.to_string().into()))
         .await
         .map_err(|error| ClientError::Connect(error.to_string()))?;
@@ -212,9 +261,17 @@ async fn handshake(
                 let message: Message = serde_json::from_str(&text)
                     .map_err(|error| ClientError::Connect(format!("bad auth reply: {error}")))?;
                 if message.kind == MessageType::Res && message.id == id {
-                    return if message.ok == Some(true) {
+                    return if message.ok == Some(true) && message.v == protocol_version {
                         tx.reunite(rx)
                             .map_err(|error| ClientError::Connect(error.to_string()))
+                    } else if message
+                        .error
+                        .as_ref()
+                        .is_some_and(|error| error.code == ErrorCode::UnsupportedVersion)
+                    {
+                        Err(ClientError::Auth(message.error.unwrap_or_else(|| {
+                            ProtocolError::new(ErrorCode::UnsupportedVersion)
+                        })))
                     } else {
                         Err(ClientError::Auth(message.error.unwrap_or_else(|| {
                             ProtocolError::new(ErrorCode::Unauthorized)
@@ -237,6 +294,7 @@ async fn handshake(
 
 async fn session_loop(
     socket: SharedSocket,
+    protocol_version: u16,
     rx: &mut mpsc::UnboundedReceiver<Outbound>,
     events_tx: &broadcast::Sender<LinkEvent>,
     pending: &Arc<Mutex<HashMap<String, oneshot::Sender<Message>>>>,
@@ -246,7 +304,8 @@ async fn session_loop(
     let (mut ws_tx, mut ws_rx) = socket.split();
 
     let resync_id = random_id();
-    let get = Message::command(&resync_id, "state.get", unix_time_ms(), json!({}));
+    let mut get = Message::command(&resync_id, "state.get", unix_time_ms(), json!({}));
+    get.v = protocol_version;
     if ws_tx
         .send(WsMessage::Text(get.to_string().into()))
         .await
@@ -267,6 +326,12 @@ async fn session_loop(
                 let Ok(message) = serde_json::from_str::<Message>(&text) else {
                     continue;
                 };
+                if message.v != protocol_version {
+                    return format!(
+                        "peer protocol mismatch: expected {protocol_version}, received {}",
+                        message.v
+                    );
+                }
                 match message.kind {
                     MessageType::Res if message.id == resync_id => {
                         let state = message.payload.unwrap_or(Value::Null);
@@ -275,7 +340,7 @@ async fn session_loop(
                     }
                     MessageType::Ping => {
                         let pong = Message {
-                            v: PROTOCOL_VERSION,
+                            v: protocol_version,
                             id: message.id,
                             kind: MessageType::Pong,
                             name: message.name,
@@ -337,10 +402,16 @@ async fn session_loop(
                 match frame {
                     Ok(WsMessage::Text(text)) => {
                         last_recv = Instant::now();
-                        let Ok(message) = serde_json::from_str::<Message>(&text) else {
-                            continue;
-                        };
-                        match message.kind {
+                let Ok(message) = serde_json::from_str::<Message>(&text) else {
+                    continue;
+                };
+                if message.v != protocol_version {
+                    return format!(
+                        "peer protocol mismatch: expected {protocol_version}, received {}",
+                        message.v
+                    );
+                }
+                match message.kind {
                             MessageType::Res => {
                                 if let Some(waiter) =
                                     pending.lock().expect("pending lock").remove(&message.id)
@@ -358,7 +429,7 @@ async fn session_loop(
                             }
                             MessageType::Ping => {
                                 let pong = Message {
-                                    v: PROTOCOL_VERSION,
+                                    v: protocol_version,
                                     id: message.id,
                                     kind: MessageType::Pong,
                                     name: message.name,
@@ -400,7 +471,7 @@ async fn session_loop(
                     return "offline: no traffic".to_string();
                 }
                 let ping = Message {
-                    v: PROTOCOL_VERSION,
+                    v: protocol_version,
                     id: random_id(),
                     kind: MessageType::Ping,
                     name: "heartbeat".to_string(),

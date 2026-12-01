@@ -22,7 +22,8 @@ class CameraAudioManager(private val context: Context) {
     private var handler: Handler? = null
     private var sampleRate = 48000
     private var selectedDeviceId: Int? = null
-    private var gain = 1.0f
+    @Volatile private var gain = 1.0f
+    @Volatile private var peak = 0.0
 
     data class AudioDevice(val id: Int, val name: String, val type: String)
 
@@ -50,7 +51,7 @@ class CameraAudioManager(private val context: Context) {
     }
 
     fun setGain(value: Double) {
-        gain = value.toFloat().coerceIn(0f, 2f)
+        if (value.isFinite()) gain = value.toFloat().coerceIn(0f, 2f)
     }
 
     @SuppressLint("MissingPermission")
@@ -67,38 +68,59 @@ class CameraAudioManager(private val context: Context) {
             audioFormat,
             bufferSize
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && selectedDeviceId != null) {
-            val inputs = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
-            val device = inputs.firstOrNull { it.id == selectedDeviceId }
-            if (device != null) recorder.setPreferredDevice(device)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && selectedDeviceId != null) {
+                val inputs = audioManager.getDevices(AudioManager.GET_DEVICES_INPUTS)
+                val device = inputs.firstOrNull { it.id == selectedDeviceId }
+                if (device != null) recorder.setPreferredDevice(device)
+            }
+            if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                throw IllegalStateException("AudioRecord not initialized")
+            }
+            recorder.startRecording()
+            if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                throw IllegalStateException("AudioRecord did not start recording")
+            }
+            audioRecord = recorder
+            thread = HandlerThread("ZynkoAudio").also { it.start() }
+            handler = Handler(thread!!.looper)
+            running.set(true)
+            handler?.post(audioLoop(bufferSize))
+            return status()
+        } catch (error: Exception) {
+            running.set(false)
+            thread?.quitSafely()
+            thread = null
+            handler = null
+            audioRecord = null
+            recorder.release()
+            throw error
         }
-        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-            throw IllegalStateException("AudioRecord not initialized")
-        }
-        audioRecord = recorder
-        thread = HandlerThread("ZynkoAudio").also { it.start() }
-        handler = Handler(thread!!.looper)
-        running.set(true)
-        recorder.startRecording()
-        handler?.post(audioLoop(bufferSize))
-        return status()
     }
 
     fun stop(): Map<String, Any> {
         if (!running.getAndSet(false)) return status()
-        audioRecord?.stop()
-        audioRecord?.release()
-        audioRecord = null
-        thread?.quitSafely()
-        thread = null
-        handler = null
+        val recorder = audioRecord
+        try {
+            if (recorder?.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                recorder.stop()
+            }
+        } finally {
+            recorder?.release()
+            audioRecord = null
+            thread?.quitSafely()
+            thread = null
+            handler = null
+            peak = 0.0
+        }
         return status()
     }
 
     fun status(): Map<String, Any> = mapOf(
         "running" to running.get(),
         "sample_rate" to sampleRate,
-        "gain" to gain.toDouble()
+        "gain" to gain.toDouble(),
+        "peak" to peak,
     )
 
     private fun audioLoop(bufferSize: Int): Runnable = Runnable {
@@ -122,9 +144,27 @@ class CameraAudioManager(private val context: Context) {
                     System.nanoTime() - frameCount * 1_000_000_000L / sampleRate
                 }
                 buffer.rewind()
+                applyGainAndMeasure(buffer, read)
                 CameraNdiManager.sendAudio(buffer, read, sampleRate, captureTimestampNs)
             }
             buffer.clear()
         }
+    }
+
+    private fun applyGainAndMeasure(buffer: ByteBuffer, byteCount: Int) {
+        val currentGain = gain
+        var highest = 0
+        for (index in 0 until byteCount - 1 step 2) {
+            val low = buffer.get(index).toInt() and 0xff
+            val high = buffer.get(index + 1).toInt() and 0xff
+            val sample = ((high shl 8) or low).toShort().toInt()
+            val scaled = (sample * currentGain).toInt().coerceIn(-32768, 32767)
+            if (currentGain != 1.0f) {
+                buffer.put(index, scaled.toByte())
+                buffer.put(index + 1, (scaled shr 8).toByte())
+            }
+            highest = maxOf(highest, kotlin.math.abs(scaled))
+        }
+        peak = highest / 32768.0
     }
 }

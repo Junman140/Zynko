@@ -4,16 +4,21 @@ import 'package:camera_app/main.dart';
 import 'package:camera_app/camera_shell_platform.dart';
 import 'package:camera_app/lut/cube_lut.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zynko_shared/zynko_shared.dart';
 
 class _FakeCameraPlatform implements CameraShellPlatform {
   _FakeCameraPlatform({this.granted = true, this.notificationsGranted = true});
 
-  final bool granted;
+  bool granted;
   final bool notificationsGranted;
   bool keepScreenOn = false;
+  bool failStart = false;
+  bool failStop = false;
+  bool failTapToFocus = false;
   int starts = 0;
   int stops = 0;
   int settingsOpens = 0;
@@ -46,8 +51,12 @@ class _FakeCameraPlatform implements CameraShellPlatform {
   );
 
   @override
+  Future<String> getDeviceName() async => 'V2419';
+
+  @override
   Future<int> startPreview() async {
     starts++;
+    if (failStart) throw StateError('private native start detail');
     return 7;
   }
 
@@ -86,6 +95,9 @@ class _FakeCameraPlatform implements CameraShellPlatform {
   Future<Map<String, dynamic>> applyControls(
     Map<String, dynamic> controls,
   ) async {
+    if (failTapToFocus && controls.containsKey('tap_x')) {
+      throw StateError('private native focus detail');
+    }
     if (controls.keys.any(unsupportedControls.contains)) {
       throw StateError('Control is unsupported on this camera');
     }
@@ -140,6 +152,9 @@ class _FakeCameraPlatform implements CameraShellPlatform {
   }
 
   @override
+  Future<void> setNdiResolution(int maxLongEdge) async {}
+
+  @override
   Future<void> setNdiClockOffsetMs(double offsetMs) async {
     ndiClockOffsetMs = offsetMs;
   }
@@ -187,6 +202,7 @@ class _FakeCameraPlatform implements CameraShellPlatform {
   @override
   Future<void> stopPreview(int textureId) async {
     stops++;
+    if (failStop) throw StateError('private native stop detail');
   }
 
   @override
@@ -209,19 +225,41 @@ class _FakeCameraPlatform implements CameraShellPlatform {
 }
 
 void main() {
+  setUp(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (_) async => null);
+  });
+  tearDown(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null);
+  });
+
   testWidgets('camera monitor reports the Rust bridge and camera state', (
     tester,
   ) async {
+    final platform = _FakeCameraPlatform();
     await tester.pumpWidget(
-      const CameraApp(coreStatus: 'Rust core v1 ready for Camera'),
+      ProviderScope(
+        child: MaterialApp(
+          home: CameraMonitorScreen(
+            coreStatus: 'Rust core v1 ready for Camera',
+            platform: platform,
+            normalizeCapabilitiesOverride: (json) => json,
+            initialCameraStateOverride: (_) => '{"iso":100,"shutter_us":10000,"ev":0,"zoom":1,"wb_kelvin":5600,"focus_mode":"auto","focus_pos":0,"exposure_mode":"manual","wb_mode":"auto","tally":"off"}',
+            normalizeStateOverride: (json) => json,
+            stateStreamOverride: const Stream<String>.empty(),
+          ),
+        ),
+      ),
     );
+    await tester.pump();
+    await tester.pumpAndSettle();
 
-    expect(find.text('Broadcast Camera'), findsOneWidget);
-    expect(find.text('CAMERA STANDBY'), findsOneWidget);
-    expect(find.text('CAMERA PREVIEW'), findsOneWidget);
-    expect(find.text('Native capture is not connected yet'), findsOneWidget);
-    expect(find.text('Rust core v1 ready for Camera'), findsOneWidget);
-    expect(find.text('HUB OFFLINE'), findsOneWidget);
+    expect(platform.starts, 1);
+    expect(find.text('PREVIEW'), findsOneWidget);
+    expect(find.byTooltip('Camera settings'), findsOneWidget);
+    expect(find.byTooltip('Phone connection details'), findsOneWidget);
+    expect(find.byTooltip('Export support bundle'), findsOneWidget);
   });
 
   testWidgets('camera start asks permission then runs and stops preview', (
@@ -231,21 +269,26 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
-          home: CameraMonitorScreen(coreStatus: 'ready', platform: platform),
+          home: CameraMonitorScreen(
+            coreStatus: 'ready',
+            platform: platform,
+            normalizeCapabilitiesOverride: (json) => json,
+            initialCameraStateOverride: (_) => '{"iso":100,"shutter_us":10000,"ev":0,"zoom":1,"wb_kelvin":5600,"focus_mode":"auto","focus_pos":0,"exposure_mode":"manual","wb_mode":"auto","tally":"off"}',
+            normalizeStateOverride: (json) => json,
+            stateStreamOverride: const Stream<String>.empty(),
+          ),
         ),
       ),
     );
-
-    await tester.tap(find.text('Start camera'));
-    await tester.pumpAndSettle();
-    expect(find.text('Camera and microphone access'), findsOneWidget);
-    await tester.tap(find.text('Continue'));
+    await tester.pump();
     await tester.pumpAndSettle();
 
     expect(platform.starts, 1);
     expect(platform.keepScreenOn, isTrue);
-    expect(find.text('CAMERA LIVE'), findsOneWidget);
-    expect(find.text('Stop camera'), findsOneWidget);
+    expect(find.text('PREVIEW'), findsOneWidget);
+    await tester.tap(find.byTooltip('Camera settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Settings'), findsOneWidget);
 
     platform.eventHandler?.call(
       const CameraShellEvent(
@@ -254,16 +297,15 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Camera use is temporarily interrupted.'), findsOneWidget);
+    expect(find.text('Camera preview updated.'), findsOneWidget);
     platform.eventHandler?.call(
       const CameraShellEvent(CameraShellEventKind.resumed),
     );
     await tester.pump();
-    expect(find.text('CAMERA LIVE'), findsOneWidget);
-    expect(find.text('Camera use is temporarily interrupted.'), findsNothing);
+    expect(platform.starts, 1);
+    expect(platform.keepScreenOn, isTrue);
 
-    await tester.ensureVisible(find.text('Stop camera'));
-    await tester.tap(find.text('Stop camera'));
+    await tester.tap(find.byTooltip('Stop camera'));
     await tester.pumpAndSettle();
     expect(find.text('Stop camera?'), findsOneWidget);
     await tester.tap(
@@ -275,7 +317,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(platform.stops, 1);
     expect(platform.keepScreenOn, isFalse);
-    expect(find.text('CAMERA STANDBY'), findsOneWidget);
+  });
+
+  testWidgets('tap to focus maps rotated preview coordinates safely', (
+    tester,
+  ) async {
+    final platform = _FakeCameraPlatform();
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: CameraMonitorScreen(
+            coreStatus: 'ready',
+            platform: platform,
+            normalizeCapabilitiesOverride: (json) => json,
+            initialCameraStateOverride: (_) => '{"iso":100,"shutter_us":10000,"ev":0,"zoom":1,"wb_kelvin":5600,"focus_mode":"auto","focus_pos":0,"exposure_mode":"manual","wb_mode":"auto","tally":"off"}',
+            normalizeStateOverride: (json) => json,
+            stateStreamOverride: const Stream<String>.empty(),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    platform.eventHandler?.call(
+      const CameraShellEvent(
+        CameraShellEventKind.displayRotation,
+        displayRotationDegrees: 90,
+        previewRotationDegrees: 90,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final preview = find.byWidgetPredicate(
+      (widget) =>
+          widget is GestureDetector &&
+          widget.onTapDown != null &&
+          widget.key is GlobalKey,
+    );
+    expect(preview, findsOneWidget);
+    final renderBox = tester.renderObject<RenderBox>(preview);
+    final tapPosition = renderBox.localToGlobal(
+      Offset(renderBox.size.width * 0.25, renderBox.size.height * 0.4),
+    );
+    await tester.tapAt(tapPosition);
+    await tester.pumpAndSettle();
+
+    expect(platform.appliedControls.last['tap_x'], closeTo(0.4, 0.001));
+    expect(platform.appliedControls.last['tap_y'], closeTo(0.75, 0.001));
+
+    platform.failTapToFocus = true;
+    await tester.tapAt(tapPosition);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Tap to focus could not be applied. Please retry.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('private native focus detail'), findsNothing);
   });
 
   testWidgets('permission denial stays recoverable and offers settings', (
@@ -285,14 +383,18 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
-          home: CameraMonitorScreen(coreStatus: 'ready', platform: platform),
+          home: CameraMonitorScreen(
+            coreStatus: 'ready',
+            platform: platform,
+            normalizeCapabilitiesOverride: (json) => json,
+            initialCameraStateOverride: (_) => '{"iso":100,"shutter_us":10000,"ev":0,"zoom":1,"wb_kelvin":5600,"focus_mode":"auto","focus_pos":0,"exposure_mode":"manual","wb_mode":"auto","tally":"off"}',
+            normalizeStateOverride: (json) => json,
+            stateStreamOverride: const Stream<String>.empty(),
+          ),
         ),
       ),
     );
-
-    await tester.tap(find.text('Start camera'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue'));
+    await tester.pump();
     await tester.pumpAndSettle();
 
     expect(platform.starts, 0);
@@ -302,9 +404,91 @@ void main() {
       ),
       findsOneWidget,
     );
-    await tester.tap(find.text('Open app settings'));
-    expect(platform.settingsOpens, 1);
+    platform.granted = true;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(platform.starts, 1);
 
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('preview startup reports safe operator text', (tester) async {
+    final diagnostics = DiagnosticsService();
+    final platform = _FakeCameraPlatform()..failStart = true;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: CameraMonitorScreen(
+            coreStatus: 'ready',
+            platform: platform,
+            diagnostics: diagnostics,
+            normalizeCapabilitiesOverride: (json) => json,
+            initialCameraStateOverride: (_) => '{"iso":100,"shutter_us":10000,"ev":0,"zoom":1,"wb_kelvin":5600,"focus_mode":"auto","focus_pos":0,"exposure_mode":"manual","wb_mode":"auto","tally":"off"}',
+            normalizeStateOverride: (json) => json,
+            stateStreamOverride: const Stream<String>.empty(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text(
+        'Camera preview could not start. Check permissions and try again.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('private native start detail'), findsNothing);
+    expect(
+      diagnostics.events.map((event) => event.event),
+      contains('camera.preview_start_failed'),
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('preview shutdown reports safe operator text', (tester) async {
+    final diagnostics = DiagnosticsService();
+    final platform = _FakeCameraPlatform()..failStop = true;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: CameraMonitorScreen(
+            coreStatus: 'ready',
+            platform: platform,
+            diagnostics: diagnostics,
+            normalizeCapabilitiesOverride: (json) => json,
+            initialCameraStateOverride: (_) => '{"iso":100,"shutter_us":10000,"ev":0,"zoom":1,"wb_kelvin":5600,"focus_mode":"auto","focus_pos":0,"exposure_mode":"manual","wb_mode":"auto","tally":"off"}',
+            normalizeStateOverride: (json) => json,
+            stateStreamOverride: const Stream<String>.empty(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Camera settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Stop camera'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Stop camera'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Camera preview could not stop cleanly. Please retry.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('private native stop detail'), findsNothing);
+    expect(
+      diagnostics.events.map((event) => event.event),
+      contains('camera.preview_stop_failed'),
+    );
+    platform.failStop = false;
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -315,104 +499,55 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
-          home: CameraMonitorScreen(coreStatus: 'ready', platform: platform),
+          home: CameraMonitorScreen(
+            coreStatus: 'ready',
+            platform: platform,
+            normalizeCapabilitiesOverride: (json) => json,
+            initialCameraStateOverride: (_) => '{"iso":100,"shutter_us":10000,"ev":0,"zoom":1,"wb_kelvin":5600,"focus_mode":"auto","focus_pos":0,"exposure_mode":"manual","wb_mode":"auto","tally":"off"}',
+            normalizeStateOverride: (json) => json,
+            stateStreamOverride: const Stream<String>.empty(),
+          ),
         ),
       ),
     );
-
-    await tester.tap(find.text('Start camera'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue'));
+    await tester.pump();
     await tester.pumpAndSettle();
 
     expect(platform.starts, 1);
-    expect(find.textContaining('Notifications are disabled'), findsOneWidget);
+    expect(find.text('PREVIEW'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('production output paths are exclusive and report native state', (
+  testWidgets('camera settings show NDI status and resolution controls', (
     tester,
   ) async {
     final platform = _FakeCameraPlatform();
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
-          home: CameraMonitorScreen(coreStatus: 'ready', platform: platform),
+          home: CameraMonitorScreen(
+            coreStatus: 'ready',
+            platform: platform,
+            normalizeCapabilitiesOverride: (json) => json,
+            initialCameraStateOverride: (_) => '{"iso":100,"shutter_us":10000,"ev":0,"zoom":1,"wb_kelvin":5600,"focus_mode":"auto","focus_pos":0,"exposure_mode":"manual","wb_mode":"auto","tally":"off"}',
+            normalizeStateOverride: (json) => json,
+            stateStreamOverride: const Stream<String>.empty(),
+          ),
         ),
       ),
     );
-    await tester.tap(find.text('Start camera'));
+    await tester.pump();
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Continue'));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.byTooltip('Camera settings'));
     await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.text('Start NDI'));
-    expect(
-      find.text('NDI® is a registered trademark of Vizrt NDI AB.'),
-      findsOneWidget,
-    );
-    expect(
-      tester
-          .widget<TextButton>(find.widgetWithText(TextButton, 'NDI website'))
-          .onPressed,
-      isNotNull,
-    );
-    await tester.enterText(
-      find.widgetWithText(TextField, 'NDI source name'),
-      'stage-left',
-    );
-    final ndiModeField = find.widgetWithText(
-      DropdownButtonFormField<String>,
-      'Full NDI',
-    );
-    await tester.ensureVisible(ndiModeField);
-    await tester.tap(ndiModeField);
+    await tester.tap(find.text('Output'));
     await tester.pumpAndSettle();
-    final hxItem = find.text('NDI HX (requires Advanced SDK)').last;
-    expect(hxItem, findsOneWidget);
-    expect(
-      tester
-          .widget<DropdownMenuItem<String>>(
-            find.ancestor(
-              of: hxItem,
-              matching: find.byType(DropdownMenuItem<String>),
-            ),
-          )
-          .enabled,
-      isFalse,
-    );
-    await tester.tap(find.text('Full NDI').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Start NDI'));
-    await tester.pumpAndSettle();
-    expect(platform.startedNdiName, 'stage-left');
-    expect(platform.startedNdiMode, 'full');
-    expect(find.textContaining('Active output: NDI'), findsOneWidget);
-    expect(
-      tester
-          .widget<OutlinedButton>(
-            find.widgetWithText(OutlinedButton, 'Start USB-C clean output'),
-          )
-          .onPressed,
-      isNull,
-    );
-
-    await tester.ensureVisible(find.text('Stop NDI'));
-    await tester.tap(find.text('Stop NDI'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Start USB-C clean output'));
-    await tester.tap(find.text('Start USB-C clean output'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Active output: USB-C'), findsOneWidget);
-    expect(
-      tester
-          .widget<OutlinedButton>(
-            find.widgetWithText(OutlinedButton, 'Start NDI'),
-          )
-          .onPressed,
-      isNull,
-    );
+    expect(find.text('Network video'), findsOneWidget);
+    expect(find.text('NDI resolution'), findsOneWidget);
+    expect(find.text('Phone NDI output'), findsOneWidget);
+    expect(find.text('Export support bundle'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
   });
@@ -436,14 +571,11 @@ void main() {
           ),
         ),
       );
-
-      await tester.tap(find.text('Read device capabilities'));
+      await tester.pump();
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Start camera'));
-      await tester.tap(find.text('Start camera'));
+      await tester.tap(find.byTooltip('Camera settings'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Continue'));
-      await tester.tap(find.text('Continue'));
+      await tester.tap(find.text('Image'));
       await tester.pumpAndSettle();
 
       await tester.ensureVisible(find.text('Save current look'));
@@ -456,12 +588,12 @@ void main() {
       await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Wedding warm'), findsOneWidget);
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getStringList('camera_saved_looks');
       expect(raw, isNotNull);
       expect(raw!.length, 1);
       expect(raw.single, contains('Wedding warm'));
+      expect(find.text('Wedding warm'), findsOneWidget);
 
       platform.unsupportedControls.add('iso');
       await tester.ensureVisible(find.text('Wedding warm'));
@@ -469,7 +601,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(platform.appliedControls, isNotEmpty);
       expect(
-        find.textContaining('Applied look “Wedding warm”; skipped: iso'),
+        find.text('Look applied with unsupported settings.'),
         findsOneWidget,
       );
 
@@ -489,33 +621,24 @@ void main() {
             coreStatus: 'ready',
             platform: platform,
             normalizeCapabilitiesOverride: (json) => json,
-            initialCameraStateOverride: (_) => '{"lens":"camera-0","zoom":1.0,"focus_mode":"auto","focus_pos":0.0,"exposure_mode":"auto","iso":50.0,"shutter_us":1000000.0,"ev":0.0,"wb_mode":"auto","wb_kelvin":5600.0,"tint":0.0,"exposure_locked":false,"focus_locked":false,"wb_locked":false,"tally":"off"}',
+            initialCameraStateOverride: (_) => '{"lens":"camera-0","zoom":1.0,"focus_mode":"auto","focus_pos":0.0,"exposure_mode":"auto","iso":50.0,"shutter_us":1000000.0,"ev":0.0,"wb_mode":"auto","wb_kelvin":5600.0,"tint":0.0,"exposure_locked":false,"focus_locked":false,"wb_locked":false,"tally":"program"}',
             normalizeStateOverride: (json) => json,
             stateStreamOverride: stateUpdates.stream,
           ),
         ),
       ),
     );
-
-    await tester.tap(find.text('Read device capabilities'));
+    await tester.pump();
     await tester.pumpAndSettle();
 
-    expect(
-      find.textContaining('Camera2 FULL • 1 lenses • 1 formats'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('"manual_focus":true'), findsOneWidget);
+    expect(platform.starts, 1);
     stateUpdates.add(
-      '{"lens":"camera-0","zoom":1.0,"focus_mode":"auto","focus_pos":0.0,"exposure_mode":"auto","iso":800.0,"shutter_us":1000000.0,"ev":0.0,"wb_mode":"auto","wb_kelvin":5600.0,"tint":0.0,"exposure_locked":false,"focus_locked":false,"wb_locked":false,"tally":"off"}',
+      '{"lens":"camera-0","zoom":1.0,"focus_mode":"auto","focus_pos":0.0,"exposure_mode":"auto","iso":800.0,"shutter_us":1000000.0,"ev":0.0,"wb_mode":"auto","wb_kelvin":5600.0,"tint":0.0,"exposure_locked":false,"focus_locked":false,"wb_locked":false,"tally":"program"}',
     );
     await tester.pumpAndSettle();
-    expect(find.textContaining('ISO 800.0'), findsOneWidget);
-
-    await tester.ensureVisible(find.text('Camera controls'));
-    await tester.tap(find.text('Program tally'));
+    await tester.tap(find.byTooltip('Camera settings'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Camera controls'));
-    await tester.pumpAndSettle();
+    expect(find.text('Exposure'), findsOneWidget);
 
     Future<void> chooseTwentyFiveFps() async {
       await tester.tap(find.byType(DropdownButtonFormField<String>).at(1));

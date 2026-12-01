@@ -18,6 +18,14 @@ import java.nio.FloatBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.min
+
+private data class SecondaryEglOutput(
+    val surface: Surface,
+    val width: Int,
+    val height: Int,
+    val eglSurface: EGLSurface,
+)
 
 /** Keeps camera frames native/GPU-resident and applies an optional 3D LUT. */
 class CameraGpuRenderer(
@@ -25,7 +33,8 @@ class CameraGpuRenderer(
     private val width: Int,
     private val height: Int,
     private val frameRate: Int = 30,
-) : SurfaceTexture.OnFrameAvailableListener {
+    private val onFailure: ((String) -> Unit)? = null,
+) : SurfaceTexture.OnFrameAvailableListener, CameraGpuLookTarget {
     private val thread = HandlerThread("ZynkoGpuPreview").also { it.start() }
     private val handler = Handler(thread.looper)
     private lateinit var outputSurface: Surface
@@ -34,6 +43,7 @@ class CameraGpuRenderer(
     private lateinit var display: EGLDisplay
     private lateinit var context: EGLContext
     private lateinit var eglSurface: EGLSurface
+    private lateinit var eglConfig: EGLConfig
     private var oesTextureId = 0
     private var lutTextureId = 0
     private var lutSize = 0
@@ -45,7 +55,9 @@ class CameraGpuRenderer(
     private var program = 0
     private var closed = false
     private val transform = FloatArray(16)
+    private var consecutiveFailures = 0
     private var ndiReadback: ByteBuffer? = null
+    private val secondaryOutputs = mutableListOf<SecondaryEglOutput>()
 
     val inputSurface: Surface
         get() = cameraInputSurface
@@ -67,7 +79,7 @@ class CameraGpuRenderer(
         failure.get()?.let { throw IllegalStateException("Unable to initialize the GPU preview", it) }
     }
 
-    fun setLut(
+    override fun setLut(
         size: Int,
         rgba32f: ByteArray,
         minimum: List<Double>,
@@ -117,11 +129,48 @@ class CameraGpuRenderer(
         }
     }
 
-    fun setLutEnabled(enabled: Boolean) = onGlThread { lutEnabled = enabled }
+    override fun setLutEnabled(enabled: Boolean) = onGlThread { lutEnabled = enabled }
 
-    fun setFlatMonitor(enabled: Boolean) = onGlThread { flatMonitor = enabled }
+    override fun setFlatMonitor(enabled: Boolean) = onGlThread { flatMonitor = enabled }
 
-    fun setIntensity(value: Double) = onGlThread { intensity = value.toFloat().coerceIn(0f, 1f) }
+    override fun setIntensity(value: Double) = onGlThread { intensity = value.toFloat().coerceIn(0f, 1f) }
+
+    fun attachOutput(surface: Surface, outputWidth: Int, outputHeight: Int) {
+        require(surface.isValid) { "External display surface is no longer valid" }
+        require(outputWidth > 0 && outputHeight > 0) { "External display size is invalid" }
+        onGlThread {
+            secondaryOutputs.removeAll { output ->
+                if (output.surface === surface) {
+                    EGL14.eglDestroySurface(display, output.eglSurface)
+                    true
+                } else {
+                    false
+                }
+            }
+            val output = EGL14.eglCreateWindowSurface(
+                display,
+                eglConfig,
+                surface,
+                intArrayOf(EGL14.EGL_NONE),
+                0,
+            )
+            check(output != EGL14.EGL_NO_SURFACE) { "Unable to create external display EGL surface" }
+            secondaryOutputs.add(SecondaryEglOutput(surface, outputWidth, outputHeight, output))
+        }
+    }
+
+    fun detachOutput(surface: Surface) {
+        onGlThread {
+            secondaryOutputs.removeAll { output ->
+                if (output.surface === surface) {
+                    EGL14.eglDestroySurface(display, output.eglSurface)
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+    }
 
     override fun onFrameAvailable(surfaceTexture: SurfaceTexture) {
         if (!closed) drawFrame()
@@ -135,6 +184,8 @@ class CameraGpuRenderer(
             cameraInputSurface.release()
             inputTexture.release()
             outputSurface.release()
+            secondaryOutputs.forEach { EGL14.eglDestroySurface(display, it.eglSurface) }
+            secondaryOutputs.clear()
             if (lutTextureId != 0) GLES30.glDeleteTextures(1, intArrayOf(lutTextureId), 0)
             if (oesTextureId != 0) GLES30.glDeleteTextures(1, intArrayOf(oesTextureId), 0)
             if (program != 0) GLES30.glDeleteProgram(program)
@@ -165,11 +216,12 @@ class CameraGpuRenderer(
         check(EGL14.eglChooseConfig(display, configAttributes, 0, configs, 0, 1, count, 0) && count[0] > 0) {
             "No GLES 3 EGL configuration"
         }
+        eglConfig = configs[0] ?: throw IllegalStateException("No GLES 3 EGL configuration")
         val contextAttributes = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE)
-        context = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, contextAttributes, 0)
+        context = EGL14.eglCreateContext(display, eglConfig, EGL14.EGL_NO_CONTEXT, contextAttributes, 0)
         check(context != EGL14.EGL_NO_CONTEXT) { "Unable to create GLES context" }
         outputSurface = Surface(outputTexture)
-        eglSurface = EGL14.eglCreateWindowSurface(display, configs[0], outputSurface, intArrayOf(EGL14.EGL_NONE), 0)
+        eglSurface = EGL14.eglCreateWindowSurface(display, eglConfig, outputSurface, intArrayOf(EGL14.EGL_NONE), 0)
         check(eglSurface != EGL14.EGL_NO_SURFACE) { "Unable to create preview EGL surface" }
         check(EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)) { "Unable to activate GLES context" }
 
@@ -197,44 +249,100 @@ class CameraGpuRenderer(
             val captureTimestampNs = inputTexture.timestamp.takeIf { it > 0L } ?: System.nanoTime()
             inputTexture.getTransformMatrix(transform)
             GLES30.glViewport(0, 0, width, height)
-            GLES30.glUseProgram(program)
-            drawUniforms()
-            val vertices = vertexBuffer()
-            val position = GLES30.glGetAttribLocation(program, "aPosition")
-            val texture = GLES30.glGetAttribLocation(program, "aTexCoord")
-            vertices.position(0)
-            GLES30.glEnableVertexAttribArray(position)
-            GLES30.glVertexAttribPointer(position, 2, GLES30.GL_FLOAT, false, 16, vertices)
-            vertices.position(2)
-            GLES30.glEnableVertexAttribArray(texture)
-            GLES30.glVertexAttribPointer(texture, 2, GLES30.GL_FLOAT, false, 16, vertices)
-            GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
-            GLES30.glDisableVertexAttribArray(position)
-            GLES30.glDisableVertexAttribArray(texture)
-            if (CameraNdiManager.isRunning) {
-                val frame = ndiReadback
-                    ?: ByteBuffer.allocateDirect(width * height * 4).also { ndiReadback = it }
+            val sendNdi = CameraNdiManager.isRunning
+            if (sendNdi) {
+                // Read the clean program frame before drawing the monitor-only flat preview.
+                val limit = CameraNdiManager.videoMaxLongEdge
+                val longEdge = maxOf(width, height)
+                val ndiWidth = if (limit >= longEdge) width else
+                    ((width.toLong() * limit / longEdge).toInt().coerceAtLeast(2) and -2)
+                val ndiHeight = if (limit >= longEdge) height else
+                    (height.toLong() * limit / longEdge).toInt().coerceAtLeast(1)
+                val frameBytes = ndiWidth * ndiHeight * 4
+                GLES30.glViewport(0, 0, ndiWidth, ndiHeight)
+                drawCameraFrame(flatMonitorEnabled = false)
+                val frame = ndiReadback?.takeIf { it.capacity() == frameBytes }
+                    ?: ByteBuffer.allocateDirect(frameBytes).also { ndiReadback = it }
                 frame.clear()
-                GLES30.glReadPixels(0, 0, width, height, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, frame)
+                GLES30.glReadPixels(0, 0, ndiWidth, ndiHeight, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, frame)
                 if (GLES30.glGetError() == GLES30.GL_NO_ERROR) {
-                    CameraNdiManager.sendVideo(frame, width, height, frameRate, captureTimestampNs)
+                    CameraNdiManager.sendVideo(frame, ndiWidth, ndiHeight, frameRate, captureTimestampNs)
+                }
+                GLES30.glViewport(0, 0, width, height)
+                drawCameraFrame(flatMonitorEnabled = flatMonitor)
+            } else {
+                drawCameraFrame(flatMonitorEnabled = flatMonitor)
+            }
+            EGLExt.eglPresentationTimeANDROID(display, eglSurface, captureTimestampNs)
+            EGL14.eglSwapBuffers(display, eglSurface)
+            secondaryOutputs.toList().forEach { output ->
+                try {
+                    check(EGL14.eglMakeCurrent(display, output.eglSurface, output.eglSurface, context)) {
+                        "Unable to activate external display EGL surface"
+                    }
+                    GLES30.glViewport(0, 0, output.width, output.height)
+                    GLES30.glClearColor(0f, 0f, 0f, 1f)
+                    GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT)
+                    val scale = min(output.width.toFloat() / width, output.height.toFloat() / height)
+                    val viewportWidth = (width * scale).toInt()
+                    val viewportHeight = (height * scale).toInt()
+                    GLES30.glViewport(
+                        (output.width - viewportWidth) / 2,
+                        (output.height - viewportHeight) / 2,
+                        viewportWidth,
+                        viewportHeight,
+                    )
+                    drawCameraFrame(flatMonitorEnabled = false)
+                    EGLExt.eglPresentationTimeANDROID(display, output.eglSurface, captureTimestampNs)
+                    check(EGL14.eglSwapBuffers(display, output.eglSurface)) {
+                        "Unable to present camera frame on external display"
+                    }
+                } catch (outputError: Exception) {
+                    secondaryOutputs.remove(output)
+                    EGL14.eglDestroySurface(display, output.eglSurface)
+                    onFailure?.invoke(
+                        "USB-C output stopped: ${outputError.message ?: outputError::class.java.simpleName}",
+                    )
                 }
             }
-            EGLExt.eglPresentationTimeANDROID(display, eglSurface, System.nanoTime())
-            EGL14.eglSwapBuffers(display, eglSurface)
-        } catch (_: Exception) {
-            // Camera interruptions can invalidate a frame; the next frame retries.
+            EGL14.eglMakeCurrent(display, eglSurface, eglSurface, context)
+            consecutiveFailures = 0
+        } catch (frameError: Exception) {
+            consecutiveFailures++
+            if (consecutiveFailures >= 60 && consecutiveFailures % 60 == 0) {
+                onFailure?.invoke(
+                    "GPU preview keeps failing (${consecutiveFailures} frames): " +
+                        (frameError.message ?: frameError::class.java.simpleName),
+                )
+            }
         }
     }
 
-    private fun drawUniforms() {
+    private fun drawCameraFrame(flatMonitorEnabled: Boolean) {
+        GLES30.glUseProgram(program)
+        drawUniforms(flatMonitorEnabled)
+        val vertices = vertexBuffer()
+        val position = GLES30.glGetAttribLocation(program, "aPosition")
+        val texture = GLES30.glGetAttribLocation(program, "aTexCoord")
+        vertices.position(0)
+        GLES30.glEnableVertexAttribArray(position)
+        GLES30.glVertexAttribPointer(position, 2, GLES30.GL_FLOAT, false, 16, vertices)
+        vertices.position(2)
+        GLES30.glEnableVertexAttribArray(texture)
+        GLES30.glVertexAttribPointer(texture, 2, GLES30.GL_FLOAT, false, 16, vertices)
+        GLES30.glDrawArrays(GLES30.GL_TRIANGLE_STRIP, 0, 4)
+        GLES30.glDisableVertexAttribArray(position)
+        GLES30.glDisableVertexAttribArray(texture)
+    }
+
+    private fun drawUniforms(flatMonitorEnabled: Boolean) {
         val matrix = GLES30.glGetUniformLocation(program, "uTexMatrix")
         GLES30.glUniformMatrix4fv(matrix, 1, false, transform, 0)
         GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
         GLES30.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId)
         GLES30.glUniform1i(GLES30.glGetUniformLocation(program, "uCamera"), 0)
         GLES30.glUniform1i(GLES30.glGetUniformLocation(program, "uUseLut"), if (lutEnabled && lutTextureId != 0) 1 else 0)
-        GLES30.glUniform1i(GLES30.glGetUniformLocation(program, "uFlatMonitor"), if (flatMonitor) 1 else 0)
+        GLES30.glUniform1i(GLES30.glGetUniformLocation(program, "uFlatMonitor"), if (flatMonitorEnabled) 1 else 0)
         GLES30.glUniform1f(GLES30.glGetUniformLocation(program, "uIntensity"), intensity)
         GLES30.glUniform1f(GLES30.glGetUniformLocation(program, "uLutSize"), lutSize.toFloat())
         GLES30.glUniform3fv(GLES30.glGetUniformLocation(program, "uDomainMin"), 1, domainMin, 0)

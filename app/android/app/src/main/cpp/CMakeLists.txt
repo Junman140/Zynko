@@ -3,7 +3,7 @@ project(zynko_ndi LANGUAGES CXX)
 
 add_library(zynko_ndi SHARED ndi_jni.cpp)
 target_compile_features(zynko_ndi PRIVATE cxx_std_17)
-target_compile_options(zynko_ndi PRIVATE -Wall -Wextra -Werror)
+target_compile_options(zynko_ndi PRIVATE -Wall -Wextra -Werror -O3)
 
 set(NDI_ANDROID_LIBRARY "${NDI_ANDROID_ROOT}/lib/${ANDROID_ABI}/libndi.so")
 if (NDI_ANDROID_ROOT

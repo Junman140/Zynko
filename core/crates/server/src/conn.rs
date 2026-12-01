@@ -7,9 +7,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::time::MissedTickBehavior;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
-use zynko_proto::{
-    ErrorCode, LinkConfig, Message, MessageType, PROTOCOL_VERSION, ProtocolError, unix_time_ms,
-};
+use zynko_proto::{ErrorCode, LinkConfig, Message, MessageType, ProtocolError, unix_time_ms};
 
 use crate::auth::TokenValidator;
 use crate::pairing::{PairingService, serve_pairing};
@@ -72,12 +70,14 @@ pub async fn serve_connection<S, V, T>(
         .and_then(serde_json::Value::as_str)
         .unwrap_or_default()
         .to_string();
-    let ok = Message::reply(
+    let negotiated_version = auth.v;
+    let mut ok = Message::reply(
         &auth.id,
         "auth",
         unix_time_ms(),
         json!({ "authorized": true }),
     );
+    ok.v = negotiated_version;
     if ws_tx
         .send(WsMessage::Text(ok.to_string().into()))
         .await
@@ -105,7 +105,7 @@ pub async fn serve_connection<S, V, T>(
                         let Ok(msg) = serde_json::from_str::<Message>(&text) else {
                             continue;
                         };
-                        if msg.validate_version().is_err() {
+                        if msg.validate_version().is_err() || msg.v != negotiated_version {
                             let reply = Message::error_for(
                                 &msg,
                                 unix_time_ms(),
@@ -125,7 +125,7 @@ pub async fn serve_connection<S, V, T>(
                             }
                             MessageType::Ping => {
                                 let pong = Message {
-                                    v: PROTOCOL_VERSION,
+                                    v: negotiated_version,
                                     id: msg.id,
                                     kind: MessageType::Pong,
                                     name: msg.name,
@@ -143,8 +143,16 @@ pub async fn serve_connection<S, V, T>(
                         last_recv = Instant::now();
                         let now = unix_time_ms();
                         let reply = match service.handle_binary(data.to_vec()) {
-                            Ok(payload) => Message::reply(random_id(), "bin", now, payload),
-                            Err(error) => Message::error(random_id(), "bin", now, error),
+                            Ok(payload) => {
+                                let mut reply = Message::reply(random_id(), "bin", now, payload);
+                                reply.v = negotiated_version;
+                                reply
+                            }
+                            Err(error) => {
+                                let mut reply = Message::error(random_id(), "bin", now, error);
+                                reply.v = negotiated_version;
+                                reply
+                            }
                         };
                         if !send_text(&mut ws_tx, &reply).await { break; }
                     }
@@ -159,7 +167,7 @@ pub async fn serve_connection<S, V, T>(
                     break;
                 }
                 let ping = Message {
-                    v: PROTOCOL_VERSION,
+                    v: negotiated_version,
                     id: random_id(),
                     kind: MessageType::Ping,
                     name: "heartbeat".to_string(),
@@ -193,6 +201,8 @@ pub async fn serve_connection<S, V, T>(
             event = events_rx.recv() => {
                 match event {
                     Ok(message) => {
+                        let mut message = message;
+                        message.v = negotiated_version;
                         if !send_text(&mut ws_tx, &message).await { break; }
                     }
                     Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,

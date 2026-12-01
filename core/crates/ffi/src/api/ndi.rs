@@ -93,18 +93,18 @@ struct ProgramClockState {
 static PROGRAM_CLOCK: OnceLock<Mutex<Option<ProgramClockState>>> = OnceLock::new();
 static NEXT_PROGRAM_CLOCK_ID: AtomicU64 = AtomicU64::new(1);
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
 fn unsupported<T>() -> Result<T, String> {
-    Err("NDI receive is currently implemented for Linux only".to_string())
+    Err("NDI is not implemented for this platform".to_string())
 }
 
 #[flutter_rust_bridge::frb(sync)]
 pub fn ndi_sdk_available() -> bool {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     {
-        crate::ndi_native::linux::sdk_error().is_none()
+        crate::ndi_native::desktop::sdk_error().is_none()
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         false
     }
@@ -112,22 +112,22 @@ pub fn ndi_sdk_available() -> bool {
 
 #[flutter_rust_bridge::frb(sync)]
 pub fn ndi_sdk_error() -> Option<String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     {
-        crate::ndi_native::linux::sdk_error()
+        crate::ndi_native::desktop::sdk_error()
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
-        Some("NDI receive is currently implemented for Linux only".to_string())
+        Some("NDI is not implemented for this platform".to_string())
     }
 }
 
 pub fn ndi_list_sources(timeout_ms: u32) -> Result<Vec<NdiSource>, String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     {
-        crate::ndi_native::linux::list_sources(timeout_ms)
+        crate::ndi_native::desktop::list_sources(timeout_ms)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let _ = timeout_ms;
         unsupported()
@@ -135,11 +135,11 @@ pub fn ndi_list_sources(timeout_ms: u32) -> Result<Vec<NdiSource>, String> {
 }
 
 pub fn ndi_start_receive(source_name: String) -> Result<u64, String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     {
-        crate::ndi_native::linux::start_receive(source_name)
+        crate::ndi_native::desktop::start_receive(source_name)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let _ = source_name;
         unsupported()
@@ -148,11 +148,11 @@ pub fn ndi_start_receive(source_name: String) -> Result<u64, String> {
 
 #[flutter_rust_bridge::frb(sync)]
 pub fn ndi_stop_receive(handle: u64) -> Result<(), String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     {
-        crate::ndi_native::linux::stop_receive(handle)
+        crate::ndi_native::desktop::stop_receive(handle)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let _ = handle;
         unsupported()
@@ -161,11 +161,11 @@ pub fn ndi_stop_receive(handle: u64) -> Result<(), String> {
 
 #[flutter_rust_bridge::frb(sync)]
 pub fn ndi_receive_status(handle: u64) -> Result<NdiReceiveStatus, String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     {
-        crate::ndi_native::linux::receive_status(handle)
+        crate::ndi_native::desktop::receive_status(handle)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let _ = handle;
         unsupported()
@@ -180,11 +180,11 @@ pub fn ndi_set_audio_control(
     muted: bool,
     delay_ms: i32,
 ) -> Result<(), String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     {
-        crate::ndi_native::linux::set_audio_control(handle, gain, muted, delay_ms)
+        crate::ndi_native::desktop::set_audio_control(handle, gain, muted, delay_ms)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let _ = (handle, gain, muted, delay_ms);
         unsupported()
@@ -192,11 +192,11 @@ pub fn ndi_set_audio_control(
 }
 
 pub fn ndi_latest_frame(handle: u64) -> Result<Option<NdiVideoFrame>, String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     {
-        crate::ndi_native::linux::latest_frame(handle)
+        crate::ndi_native::desktop::latest_frame(handle)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let _ = handle;
         unsupported()
@@ -208,11 +208,11 @@ pub fn ndi_latest_thumbnail(
     max_width: u32,
     max_height: u32,
 ) -> Result<Option<NdiVideoFrame>, String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     {
-        crate::ndi_native::linux::latest_thumbnail(handle, max_width, max_height)
+        crate::ndi_native::desktop::latest_thumbnail(handle, max_width, max_height)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let _ = (handle, max_width, max_height);
         unsupported()
@@ -262,11 +262,11 @@ pub fn ndi_program_frame(
     target_delay_ms: u32,
 ) -> Result<Option<NdiProgramFrame>, String> {
     let target = program_tick_target(clock_id, frame_index, target_delay_ms)?;
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     {
-        crate::ndi_native::linux::program_frame(handle, target)
+        crate::ndi_native::desktop::program_frame(handle, target)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let _ = handle;
         unsupported()
@@ -306,9 +306,9 @@ pub fn ndi_start_program_output(
     frame_rate_n: u32,
     frame_rate_d: u32,
 ) -> Result<(), String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     {
-        crate::ndi_native::linux::start_program_output(
+        crate::ndi_native::desktop::start_program_output(
             source_name,
             width,
             height,
@@ -316,7 +316,7 @@ pub fn ndi_start_program_output(
             frame_rate_d,
         )
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let _ = (source_name, width, height, frame_rate_n, frame_rate_d);
         unsupported()
@@ -326,11 +326,11 @@ pub fn ndi_start_program_output(
 /// Stops the program sender and drains pending SDK work.
 #[flutter_rust_bridge::frb(sync)]
 pub fn ndi_stop_program_output() -> Result<(), String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     {
-        crate::ndi_native::linux::stop_program_output()
+        crate::ndi_native::desktop::stop_program_output()
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         unsupported()
     }
@@ -339,11 +339,11 @@ pub fn ndi_stop_program_output() -> Result<(), String> {
 /// Sets the program mixer's master output gain and mute state.
 #[flutter_rust_bridge::frb(sync)]
 pub fn ndi_set_program_output_audio(gain: f32, muted: bool) -> Result<(), String> {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     {
-        crate::ndi_native::linux::set_program_output_audio(gain, muted)
+        crate::ndi_native::desktop::set_program_output_audio(gain, muted)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let _ = (gain, muted);
         unsupported()
@@ -364,9 +364,9 @@ pub fn ndi_send_program_output_frame(
         return Err("Fade amount must be finite".to_string());
     }
     let target = program_tick_target(clock_id, frame_index, target_delay_ms)?;
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     {
-        crate::ndi_native::linux::send_program_output_frame(
+        crate::ndi_native::desktop::send_program_output_frame(
             handle,
             audio_handle,
             audio_follows_video,
@@ -374,7 +374,7 @@ pub fn ndi_send_program_output_frame(
             fade_black_amount,
         )
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let _ = (
             handle,
@@ -388,6 +388,7 @@ pub fn ndi_send_program_output_frame(
 }
 
 /// Sends a synchronized two-input dissolve for one output-clock tick.
+#[allow(clippy::too_many_arguments)] // Mirrors the FRB call contract for one transition tick.
 pub fn ndi_send_program_transition_frame(
     outgoing_handle: u64,
     incoming_handle: u64,
@@ -402,9 +403,9 @@ pub fn ndi_send_program_transition_frame(
         return Err("Mix progress must be finite".to_string());
     }
     let target = program_tick_target(clock_id, frame_index, target_delay_ms)?;
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
     {
-        crate::ndi_native::linux::send_program_transition_frame(
+        crate::ndi_native::desktop::send_program_transition_frame(
             outgoing_handle,
             incoming_handle,
             audio_handle,
@@ -413,7 +414,7 @@ pub fn ndi_send_program_transition_frame(
             mix_progress,
         )
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
     {
         let _ = (
             outgoing_handle,
@@ -458,17 +459,17 @@ mod tests {
                 .unwrap_err()
                 .contains("10000")
         );
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
         assert!(
             ndi_program_frame(1, changed.clock_id, 0, 0)
                 .unwrap_err()
                 .contains("unknown NDI receiver")
         );
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
         assert!(
             ndi_program_frame(1, changed.clock_id, 0, 0)
                 .unwrap_err()
-                .contains("Linux only")
+                .contains("not implemented for this platform")
         );
     }
 }

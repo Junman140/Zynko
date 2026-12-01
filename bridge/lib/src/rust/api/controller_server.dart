@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `active_controller_server`, `controller_id`, `emit_thumbnail`, `forward`, `hub_identity_path`, `identity_from_file`, `issue`, `local_ipv4`, `new`, `persist_hub_identity`, `principal`, `revoke`, `set_thumbnail_subscription`, `stable_hub_identity`
+// These functions are ignored because they are not marked as `pub`: `active_controller_server`, `controller_id`, `emit_thumbnail`, `forward`, `hub_identity_path`, `identity_from_file`, `issue`, `load`, `local_ipv4`, `persist_hub_identity`, `principal`, `revoke`, `set_thumbnail_subscription`, `stable_hub_identity`, `validate_and_register`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `ActiveControllerServer`, `ControllerTokenLedger`, `ControllerTokenValidator`, `HubControllerPairing`, `HubControllerService`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `fmt`, `handle_authenticated_command`, `handle_command`, `issue_secrets`, `new_session`, `revoke_token`, `validate`
 

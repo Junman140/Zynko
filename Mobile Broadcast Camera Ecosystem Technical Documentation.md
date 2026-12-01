@@ -1248,6 +1248,8 @@ Sizes are rough guesses for a team of two mobile engineers, one Rust and hub eng
 - [ ] Product name and brand.
 - [ ] Pricing and distribution: free, one-time purchase or subscription, and what the hub costs.
 - [ ] Which phones are the first officially supported ones?
+- [ ] Is the second-phone controller part of v1, a minimal emergency remote, or v1.x?
+- [ ] Does v1 need a phone-side LUT library, or only receive/apply/restore from the hub?
 - [ ] Does v1 include an OBS and vMix bridge (ADR-007 option C), or only the built-in switcher?
 - [ ] Default frame rate by region, and whether to offer 29.97 and 59.94 in v1.
 - [ ] Languages for the first release.

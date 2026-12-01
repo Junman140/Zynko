@@ -32,3 +32,4 @@ export 'src/rust/api/pairing.dart';
 export 'src/rust/api/simple.dart';
 export 'src/rust/api/state.dart';
 export 'src/rust/frb_generated.dart' show RustLib, RustLibApi;
+export 'src/rust_lib_loader.dart' show initializeRustLib;

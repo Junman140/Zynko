@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.IntentFilter
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.hardware.display.DisplayManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -17,177 +16,375 @@ import android.graphics.SurfaceTexture
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.util.Range
+import android.util.Log
 import android.util.Size
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.plugin.common.MethodChannel
 import io.flutter.view.TextureRegistry
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 class MainActivity : FlutterActivity() {
-    private lateinit var channel: MethodChannel
-    private var pendingPermissionResult: MethodChannel.Result? = null
+    private var pendingPermissionResult: CameraOperationResult? = null
     private val previewEntries = mutableMapOf<Long, TextureRegistry.SurfaceTextureEntry>()
-    private val audioManager = CameraAudioManager(this)
+    private val audioManager by lazy { CameraAudioManager(this) }
     private val ndiManager = CameraNdiManager
+    private val ndiStartCoordinator by lazy {
+        CameraNdiStartCoordinator(
+            startSender = { name, mode -> ndiManager.start(name ?: deviceName(), mode) },
+            configureVideo = {
+                awaitSuccess { CameraForegroundServiceApi.enableNdiVideo(it) }
+            },
+            stopSender = { ndiManager.stop() },
+            readStatus = ndiManager::status,
+        )
+    }
+
+    private fun safeFlutterError(operation: CameraPlatformOperation, error: Throwable): FlutterError {
+        val failure = CameraOperationFailureMapper.map(operation)
+        android.util.Log.w("ZynkoCamera", failure.code, error)
+        return FlutterError(failure.code, failure.safeMessage, null)
+    }
+
+    private suspend fun <T> safeNdiCall(operation: CameraPlatformOperation, action: suspend () -> T): T = try {
+        action()
+    } catch (error: FlutterError) {
+        throw error
+    } catch (error: Exception) {
+        throw safeFlutterError(operation, error)
+    } catch (error: LinkageError) {
+        throw safeFlutterError(operation, error)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
-        CameraForegroundService.methodChannel = channel
-        channel.setMethodCallHandler { call, result ->
-            when (call.method) {
-                "requestPermissions" -> requestCameraPermissions(result)
-                "startPreview" -> startPreview(result)
-                "getCapabilities" -> getCameraCapabilities(result)
-                "applyControls" -> {
-                    val arguments = call.arguments as? Map<*, *>
-                    if (arguments == null) {
-                        result.error("invalid_controls", "Control payload must be a map", null)
-                    } else {
-                        val values = arguments.entries.associate { it.key.toString() to it.value }
-                        CameraForegroundService.applyControls(values, result)
+        CameraForegroundServiceApi.eventApi = CameraShellFlutterApi(flutterEngine.dartExecutor.binaryMessenger)
+        CameraInfoHostApi.setUp(
+            flutterEngine.dartExecutor.binaryMessenger,
+            object : CameraInfoHostApi {
+                override suspend fun getApiVersion(): Long = 2
+
+                override suspend fun requestPermissions(): CameraPermissionStatus =
+                    suspendCancellableCoroutine { continuation ->
+                        requestCameraPermissions(object : CameraOperationResult {
+                            override fun success(result: Any?) {
+                                val values = result as? Map<*, *>
+                                continuation.resume(
+                                    CameraPermissionStatus(
+                                        camera = values?.get("camera") == true,
+                                        microphone = values?.get("microphone") == true,
+                                        notifications = values?.get("notifications") != false,
+                                    ),
+                                )
+                            }
+
+                            override fun error(code: String, message: String?, details: Any?) {
+                                continuation.resumeWithException(FlutterError(code, message, details))
+                            }
+
+                            override fun notImplemented() {
+                                continuation.resumeWithException(FlutterError("not_implemented", "Camera permissions are unavailable"))
+                            }
+                        })
+                    }
+
+                override suspend fun getDeviceName(): String = deviceName()
+
+                override suspend fun startPreview(): Long =
+                    suspendCancellableCoroutine { continuation ->
+                        startPreview(object : CameraOperationResult {
+                            override fun success(result: Any?) {
+                                val textureId = (result as? Number)?.toLong()
+                                if (textureId == null) {
+                                    continuation.resumeWithException(
+                                        FlutterError("texture_unavailable", "Camera preview returned no texture ID"),
+                                    )
+                                } else {
+                                    continuation.resume(textureId)
+                                }
+                            }
+
+                            override fun error(code: String, message: String?, details: Any?) {
+                                continuation.resumeWithException(FlutterError(code, message, details))
+                            }
+
+                            override fun notImplemented() {
+                                continuation.resumeWithException(FlutterError("not_implemented", "Camera preview is unavailable"))
+                            }
+                        })
+                    }
+
+                override suspend fun stopPreview(textureId: Long?) {
+                    suspendCancellableCoroutine { continuation ->
+                        releasePreview(textureId, object : CameraOperationResult {
+                            override fun success(result: Any?) = continuation.resume(Unit)
+                            override fun error(code: String, message: String?, details: Any?) {
+                                continuation.resumeWithException(FlutterError(code, message, details))
+                            }
+                            override fun notImplemented() {
+                                continuation.resumeWithException(FlutterError("not_implemented", "Camera preview shutdown is unavailable"))
+                            }
+                        })
                     }
                 }
-                "setCubeLut" -> {
-                    val values = call.arguments as? Map<*, *>
-                    if (values == null) {
-                        result.error("invalid_lut", "LUT payload must be a map", null)
-                    } else {
-                        CameraForegroundService.setCubeLut(values, result)
+
+                override suspend fun getCapabilities(): Map<String, Any?> =
+                    suspendCancellableCoroutine { continuation ->
+                        getCameraCapabilities(object : CameraOperationResult {
+                            override fun success(result: Any?) {
+                                val values = result as? Map<*, *>
+                                if (values == null) {
+                                    continuation.resumeWithException(
+                                        FlutterError("invalid_capabilities", "Camera returned no capabilities"),
+                                    )
+                                } else {
+                                    continuation.resume(values.entries.associate { it.key.toString() to it.value })
+                                }
+                            }
+
+                            override fun error(code: String, message: String?, details: Any?) {
+                                continuation.resumeWithException(FlutterError(code, message, details))
+                            }
+
+                            override fun notImplemented() {
+                                continuation.resumeWithException(FlutterError("not_implemented", "Camera capabilities are unavailable"))
+                            }
+                        })
+                    }
+
+                override suspend fun applyControls(controls: Map<String, Any?>): Map<String, Any?> =
+                    suspendCancellableCoroutine { continuation ->
+                        CameraForegroundServiceApi.applyControls(controls, object : CameraOperationResult {
+                            override fun success(result: Any?) {
+                                val values = result as? Map<*, *>
+                                if (values == null) {
+                                    continuation.resumeWithException(
+                                        FlutterError("invalid_controls", "Camera returned no applied controls"),
+                                    )
+                                } else {
+                                    continuation.resume(values.entries.associate { it.key.toString() to it.value })
+                                }
+                            }
+
+                            override fun error(code: String, message: String?, details: Any?) {
+                                continuation.resumeWithException(FlutterError(code, message, details))
+                            }
+
+                            override fun notImplemented() {
+                                continuation.resumeWithException(FlutterError("not_implemented", "Camera controls are unavailable"))
+                            }
+                        })
+                    }
+
+                override suspend fun setCubeLut(payload: CameraLutPayload) {
+                    awaitSuccess { result ->
+                        CameraForegroundServiceApi.setCubeLut(
+                            mapOf(
+                                "size" to payload.size,
+                                "rgba32f" to payload.rgba32f,
+                                "domain_min" to payload.domainMin,
+                                "domain_max" to payload.domainMax,
+                                "enabled" to payload.enabled,
+                                "intensity" to payload.intensity,
+                            ),
+                            result,
+                        )
                     }
                 }
-                "setLutEnabled" -> {
-                    val enabled = call.argument<Boolean>("enabled")
-                    if (enabled == null) result.error("invalid_lut", "LUT enabled flag is required", null)
-                    else CameraForegroundService.setLutEnabled(enabled, result)
+
+                override suspend fun setLutEnabled(enabled: Boolean) {
+                    awaitSuccess { CameraForegroundServiceApi.setLutEnabled(enabled, it) }
                 }
-                "setLutIntensity" -> {
-                    val intensity = call.argument<Number>("intensity")?.toDouble()
-                    if (intensity == null) result.error("invalid_lut", "LUT intensity is required", null)
-                    else CameraForegroundService.setLutIntensity(intensity, result)
+
+                override suspend fun setLutIntensity(intensity: Double) {
+                    awaitSuccess { CameraForegroundServiceApi.setLutIntensity(intensity, it) }
                 }
-                "setFlatMonitor" -> {
-                    val enabled = call.argument<Boolean>("enabled")
-                    if (enabled == null) result.error("invalid_preview", "Flat-monitor flag is required", null)
-                    else CameraForegroundService.setFlatMonitor(enabled, result)
+
+                override suspend fun setFlatMonitor(enabled: Boolean) {
+                    awaitSuccess { CameraForegroundServiceApi.setFlatMonitor(enabled, it) }
                 }
-                "stopPreview" -> {
-                    CameraForegroundService.stop(this)
-                    val textureId = call.argument<Number>("textureId")?.toLong()
-                    if (textureId != null) {
-                        previewEntries.remove(textureId)?.release()
-                    } else {
-                        previewEntries.values.forEach { it.release() }
-                        previewEntries.clear()
+
+                override suspend fun setOverlay(name: String, enabled: Boolean) {
+                    awaitSuccess { it.success(null) }
+                }
+
+                override suspend fun getAudioDevices(): List<Map<String, Any?>> =
+                    audioManager.listDevices().map {
+                        mapOf("id" to it.id, "name" to it.name, "type" to it.type)
                     }
-                    result.success(null)
+
+                override suspend fun startAudio(deviceId: Long?, gain: Double?): Map<String, Any?> {
+                    if (deviceId != null) audioManager.setDevice(deviceId.toInt())
+                    if (gain != null) audioManager.setGain(gain)
+                    return try {
+                        audioManager.start()
+                    } catch (error: Exception) {
+                        throw this@MainActivity.safeFlutterError(CameraPlatformOperation.START_AUDIO, error)
+                    }
                 }
-                "setKeepScreenOn" -> {
-                    val enabled = call.argument<Boolean>("enabled") == true
+
+                override suspend fun stopAudio(): Map<String, Any?> = try {
+                    audioManager.stop()
+                } catch (error: Exception) {
+                    throw this@MainActivity.safeFlutterError(CameraPlatformOperation.STOP_AUDIO, error)
+                }
+
+                override suspend fun setAudioDevice(deviceId: Long?) {
+                    audioManager.setDevice(deviceId?.toInt())
+                }
+
+                override suspend fun setAudioGain(gain: Double) {
+                    audioManager.setGain(gain)
+                }
+
+                override suspend fun getAudioStatus(): Map<String, Any?> = audioManager.status()
+
+                override suspend fun startNdi(name: String?, mode: String?): Map<String, Any?> =
+                    safeNdiCall(CameraPlatformOperation.START_NDI) {
+                        if (CameraForegroundServiceApi.pendingUsbOutputRequested) {
+                            throw FlutterError(
+                                "output_conflict",
+                                "Stop USB-C output before starting network video.",
+                            )
+                        }
+                        ndiStartCoordinator.start(name, mode)
+                    }
+
+                override suspend fun setNdiResolution(maxLongEdge: Long) {
+                    awaitSuccess { CameraForegroundServiceApi.setNdiResolution(maxLongEdge.toInt(), it) }
+                }
+
+                override suspend fun stopNdi(): Map<String, Any?> =
+                    safeNdiCall(CameraPlatformOperation.STOP_NDI) {
+                        ndiManager.stop()
+                        awaitSuccess { CameraForegroundServiceApi.disableNdiVideo(it) }
+                        ndiManager.status()
+                    }
+
+                override suspend fun setNdiClockOffset(offsetMs: Double) {
+                    if (!ndiManager.setClockOffsetMs(offsetMs)) {
+                        throw FlutterError("invalid_clock_offset", "A finite NDI clock offset is required")
+                    }
+                }
+
+                override suspend fun getNdiStatus(): Map<String, Any?> = ndiManager.status()
+
+                override suspend fun getUsbDisplay(): Map<String, Any?> =
+                    CameraForegroundServiceApi.usbDisplayStatus(this@MainActivity)
+
+                override suspend fun startUsbCleanOutput(): Map<String, Any?> {
+                    if (ndiManager.isRunning) {
+                        throw FlutterError(
+                            "output_conflict",
+                            "Stop network video before starting USB-C output.",
+                        )
+                    }
+                    return awaitValue { CameraForegroundServiceApi.startUsbCleanOutput(this@MainActivity, it) }
+                }
+
+                override suspend fun stopUsbCleanOutput(): Map<String, Any?> =
+                    awaitValue { CameraForegroundServiceApi.stopUsbCleanOutput(this@MainActivity, it) }
+
+                override suspend fun getHealth(): Map<String, Any?> = healthStatus().mapValues { it.value }
+
+                override suspend fun setIdentify(enabled: Boolean) {
+                    awaitSuccess { CameraForegroundServiceApi.applyControls(mapOf("identify" to enabled), it) }
+                }
+
+                override suspend fun setKeepScreenOn(enabled: Boolean) {
                     if (enabled) {
                         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     } else {
                         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                     }
-                    result.success(null)
                 }
-                "getAudioDevices" -> {
+
+                override suspend fun openAppSettings() {
                     try {
-                        result.success(audioManager.listDevices().map { mapOf("id" to it.id, "name" to it.name, "type" to it.type) })
+                        startActivity(
+                            Intent(
+                                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                Uri.fromParts("package", packageName, null),
+                            ),
+                        )
                     } catch (error: Exception) {
-                        result.error("audio_error", error.message, null)
+                        throw this@MainActivity.safeFlutterError(CameraPlatformOperation.OPEN_SETTINGS, error)
                     }
                 }
-                "startAudio" -> {
-                    try {
-                        val deviceId = call.argument<Int>("deviceId")
-                        if (deviceId != null) audioManager.setDevice(deviceId)
-                        val gain = call.argument<Double>("gain")
-                        if (gain != null) audioManager.setGain(gain)
-                        result.success(audioManager.start())
-                    } catch (error: Exception) {
-                        result.error("audio_error", error.message, null)
-                    }
-                }
-                "stopAudio" -> {
-                    try {
-                        result.success(audioManager.stop())
-                    } catch (error: Exception) {
-                        result.error("audio_error", error.message, null)
-                    }
-                }
-                "setAudioDevice" -> {
-                    val deviceId = call.argument<Int>("deviceId")
-                    audioManager.setDevice(deviceId)
-                    result.success(null)
-                }
-                "setAudioGain" -> {
-                    val gain = call.argument<Double>("gain")
-                    if (gain != null) audioManager.setGain(gain)
-                    result.success(null)
-                }
-                "getAudioStatus" -> {
-                    result.success(audioManager.status())
-                }
-                "startNdi" -> {
-                    val name = call.argument<String>("name")
-                    val mode = call.argument<String>("mode")
-                    result.success(ndiManager.start(name, mode))
-                }
-                "stopNdi" -> {
-                    result.success(ndiManager.stop())
-                }
-                "setNdiClockOffset" -> {
-                    val offsetMs = call.argument<Number>("offset_ms")?.toDouble()
-                    if (offsetMs == null || !ndiManager.setClockOffsetMs(offsetMs)) {
-                        result.error("invalid_clock_offset", "A finite NDI clock offset is required", null)
-                    } else {
-                        result.success(null)
-                    }
-                }
-                "getNdiStatus" -> {
-                    result.success(ndiManager.status())
-                }
-                "getUsbDisplay" -> {
-                    result.success(usbDisplayStatus())
-                }
-                "startUsbCleanOutput" -> {
-                    result.success(usbDisplayStatus())
-                }
-                "stopUsbCleanOutput" -> {
-                    result.success(usbDisplayStatus())
-                }
-                "getHealth" -> {
-                    result.success(healthStatus())
-                }
-                "setIdentify" -> {
-                    val enabled = call.argument<Boolean>("enabled") == true
-                    CameraForegroundService.applyControls(mapOf("identify" to enabled), result)
-                }
-                "openAppSettings" -> {
-                    startActivity(
-                        Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                            Uri.fromParts("package", packageName, null),
-                        ),
-                    )
-                    result.success(null)
-                }
-                "openNdiWebsite" -> {
+
+                override suspend fun openNdiWebsite() {
                     try {
                         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://ndi.video/")))
-                        result.success(null)
                     } catch (error: Exception) {
-                        result.error("url_unavailable", error.message, null)
+                        throw this@MainActivity.safeFlutterError(CameraPlatformOperation.OPEN_NDI_WEBSITE, error)
                     }
                 }
-                else -> result.notImplemented()
-            }
+            },
+        )
+
+    }
+
+    private fun deviceName(): String {
+        val configured = Settings.Global.getString(contentResolver, "device_name")?.trim()
+        if (!configured.isNullOrEmpty()) return configured
+        val manufacturer = Build.MANUFACTURER?.trim().orEmpty()
+        val model = Build.MODEL?.trim().orEmpty()
+        return listOf(manufacturer, model).filter { it.isNotEmpty() }.distinct().joinToString(" ")
+            .ifEmpty { "Android Camera" }
+    }
+
+    private suspend fun awaitSuccess(action: (CameraOperationResult) -> Unit) {
+        suspendCancellableCoroutine { continuation ->
+            val delivered = AtomicBoolean(false)
+            action(object : CameraOperationResult {
+                override fun success(result: Any?) {
+                    if (delivered.compareAndSet(false, true)) continuation.resume(Unit)
+                    else Log.w("ZynkoCamera", "Ignoring duplicate camera operation completion")
+                }
+                override fun error(code: String, message: String?, details: Any?) {
+                    if (delivered.compareAndSet(false, true)) {
+                        continuation.resumeWithException(FlutterError(code, message, details))
+                    } else Log.w("ZynkoCamera", "Ignoring duplicate camera operation error: $code")
+                }
+                override fun notImplemented() {
+                    if (delivered.compareAndSet(false, true)) {
+                        continuation.resumeWithException(FlutterError("not_implemented", "Camera operation is unavailable"))
+                    }
+                }
+            })
         }
     }
 
-    private fun requestCameraPermissions(result: MethodChannel.Result) {
+    private suspend fun <T> awaitValue(action: (CameraOperationResult) -> Unit): T =
+        suspendCancellableCoroutine { continuation ->
+            val delivered = AtomicBoolean(false)
+            action(object : CameraOperationResult {
+                @Suppress("UNCHECKED_CAST")
+                override fun success(result: Any?) {
+                    if (delivered.compareAndSet(false, true)) continuation.resume(result as T)
+                    else Log.w("ZynkoCamera", "Ignoring duplicate camera operation completion")
+                }
+
+                override fun error(code: String, message: String?, details: Any?) {
+                    if (delivered.compareAndSet(false, true)) {
+                        continuation.resumeWithException(FlutterError(code, message, details))
+                    } else Log.w("ZynkoCamera", "Ignoring duplicate camera operation error: $code")
+                }
+
+                override fun notImplemented() {
+                    if (delivered.compareAndSet(false, true)) {
+                        continuation.resumeWithException(
+                            FlutterError("not_implemented", "Camera operation is unavailable"),
+                        )
+                    }
+                }
+            })
+        }
+
+    private fun requestCameraPermissions(result: CameraOperationResult) {
         val required = mutableListOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
             required.add(Manifest.permission.POST_NOTIFICATIONS)
@@ -205,24 +402,6 @@ class MainActivity : FlutterActivity() {
         }
         pendingPermissionResult = result
         requestPermissions(missing.toTypedArray(), REQUEST_CAMERA_PERMISSIONS)
-    }
-
-    private fun usbDisplayStatus(): Map<String, Any> {
-        val connected = (getSystemService(DISPLAY_SERVICE) as DisplayManager)
-            .displays
-            .any { it.displayId != android.view.Display.DEFAULT_DISPLAY }
-        return mapOf(
-            "available" to false,
-            "supported" to false,
-            "connected" to connected,
-            "running" to false,
-            "mode" to "1080p",
-            "reason" to if (connected) {
-                "External display detected, but the clean-output renderer is not integrated"
-            } else {
-                "No external display connected"
-            }
-        )
     }
 
     private fun healthStatus(): Map<String, Any> {
@@ -263,13 +442,15 @@ class MainActivity : FlutterActivity() {
             "thermal" to thermal,
             "network" to mapOf("type" to networkType, "quality" to "unknown"),
             "storage_free_mb" to freeMb,
+            "focus" to CameraForegroundServiceApi.focusStatus(),
             "warnings" to warnings,
         )
     }
 
-    private fun startPreview(result: MethodChannel.Result) {
+    private fun startPreview(result: CameraOperationResult) {
         val cameraGranted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         val microphoneGranted = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        android.util.Log.i("zynko", "startPreview camera=$cameraGranted microphone=$microphoneGranted")
         if (!cameraGranted || !microphoneGranted) {
             result.error("permission_denied", "Camera and microphone permissions are required", null)
             return
@@ -280,11 +461,22 @@ class MainActivity : FlutterActivity() {
             return
         }
         previewEntries[entry.id()] = entry
-        CameraForegroundService.start(this, entry.surfaceTexture())
+        CameraForegroundServiceApi.start(this, entry.surfaceTexture())
         result.success(entry.id())
     }
 
-    private fun getCameraCapabilities(result: MethodChannel.Result) {
+    private fun releasePreview(textureId: Long?, result: CameraOperationResult) {
+        CameraForegroundServiceApi.stop(this)
+        if (textureId != null) {
+            previewEntries.remove(textureId)?.release()
+        } else {
+            previewEntries.values.forEach { it.release() }
+            previewEntries.clear()
+        }
+        result.success(null)
+    }
+
+    private fun getCameraCapabilities(result: CameraOperationResult) {
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             result.error("permission_denied", "Camera permission is required to inspect device capabilities", null)
             return
@@ -321,6 +513,7 @@ class MainActivity : FlutterActivity() {
                 mapOf(
                     "id" to "camera-$id",
                     "facing" to facing,
+                    "sensor_orientation" to (characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0),
                     "zoom" to listOf(zoom.first, zoom.second),
                 )
             }
@@ -365,14 +558,18 @@ class MainActivity : FlutterActivity() {
                     "hardware_label" to "Camera2 $level",
                     "camera2_level" to level,
                     "primary_camera_id" to primary.first,
+                    "active_preview_format" to CameraForegroundServiceApi.activePreviewFormat(),
+                    "display_rotation_degrees" to (windowManager.defaultDisplay.rotation * 90),
                     "camera2_fps_ranges" to fpsRanges.map { listOf(it.lower, it.upper) },
-                    "formats_by_lens" to formatsByLens,
                     "formats_by_lens" to formatsByLens,
                     "manual_awb_gains" to hasManualAwb,
                     "focus_distance_max" to (primaryCharacteristics.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE)?.toDouble() ?: 1.0),
                     "ae_lock_available" to (primaryCharacteristics.get(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true),
                     "awb_lock_available" to (primaryCharacteristics.get(CameraCharacteristics.CONTROL_AWB_LOCK_AVAILABLE) == true),
-                    "tap_to_focus_available" to ((primaryCharacteristics.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0) > 0),
+                    "tap_to_focus_available" to (
+                        (primaryCharacteristics.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AF) ?: 0) > 0 &&
+                            Camera2AutofocusPolicy.supportsSingleShot(primaryCharacteristics)
+                        ),
                     "stabilization_available" to (
                         (primaryCharacteristics.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)
                             ?: intArrayOf())
@@ -394,7 +591,9 @@ class MainActivity : FlutterActivity() {
                 ),
             )
         } catch (error: Exception) {
-            result.error("capability_read_failed", error.message ?: "Unable to read camera capabilities", null)
+            val failure = CameraOperationFailureMapper.map(CameraPlatformOperation.READ_CAPABILITIES)
+            android.util.Log.w("ZynkoCamera", failure.code, error)
+            result.error(failure.code, failure.safeMessage, null)
         }
     }
 
@@ -444,19 +643,17 @@ class MainActivity : FlutterActivity() {
     )
 
     override fun onDestroy() {
-        CameraForegroundService.stop(this)
+        runCatching { audioManager.stop() }
+            .onFailure { Log.w("zynko", "Microphone cleanup failed", it) }
+        CameraForegroundServiceApi.stop(this)
         previewEntries.values.forEach { it.release() }
         previewEntries.clear()
-        if (::channel.isInitialized) {
-            channel.setMethodCallHandler(null)
-            CameraForegroundService.methodChannel = null
-        }
+        CameraForegroundServiceApi.eventApi = null
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         super.onDestroy()
     }
 
     companion object {
-        private const val CHANNEL = "dev.zynko/camera_shell"
         private const val REQUEST_CAMERA_PERMISSIONS = 4101
     }
 }

@@ -63,11 +63,11 @@ mod tests {
         assert_eq!(summary.ok, Some(false));
         assert_eq!(summary.error_code.as_deref(), Some("out_of_range"));
 
-        let future = r#"{ "v": 2, "id": "x", "type": "cmd", "name": "n", "ts": 1 }"#;
-        assert_eq!(
-            decode_envelope(future.to_string()).unwrap_err(),
-            "unsupported_version"
+        let future = format!(
+            r#"{{ "v": {}, "id": "x", "type": "cmd", "name": "n", "ts": 1 }}"#,
+            zynko_proto::PROTOCOL_VERSION + 1
         );
+        assert_eq!(decode_envelope(future).unwrap_err(), "unsupported_version");
         assert!(decode_envelope("not json".to_string()).is_err());
     }
 }

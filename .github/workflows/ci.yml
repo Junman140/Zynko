@@ -1,0 +1,306 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dart-error-handling:
+    name: Dart error handling
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check production Dart error handling
+        run: python3 scripts/check_dart_error_handling.py app/lib hub/lib packages/zynko_shared/lib
+      - name: Check native error handling
+        run: python3 scripts/check_native_error_handling.py app/android/app/src/main/kotlin app/ios/Runner
+      - name: Test native error-handling gate
+        run: python3 scripts/tests/test_native_error_handling.py
+
+  core:
+    name: core
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@1.97.1
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        working-directory: core
+        run: cargo fmt --all -- --check
+      - name: Run Clippy
+        working-directory: core
+        run: cargo clippy --workspace -- -D warnings
+      - name: Run Rust tests
+        working-directory: core
+        run: cargo test --workspace
+      - name: Install cargo-deny
+        run: cargo install cargo-deny --version 0.22.1 --locked
+      - name: Audit Rust dependencies and licenses
+        working-directory: core
+        run: cargo deny check
+
+  ndi-desktop-compile:
+    name: NDI desktop compile (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-x64
+            runner: windows-latest
+            target: x86_64-pc-windows-msvc
+          - platform: macos-arm64
+            runner: macos-26
+            target: aarch64-apple-darwin
+          - platform: macos-x64
+            runner: macos-26-intel
+            target: x86_64-apple-darwin
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@1.97.1
+        with:
+          targets: ${{ matrix.target }}
+      - name: Check desktop NDI FFI
+        working-directory: core
+        run: cargo check -p zynko_ffi --target ${{ matrix.target }}
+
+  flutter:
+    name: flutter (${{ matrix.package }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        package: [app, hub, bridge, packages/zynko_shared]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.6
+          channel: stable
+          cache: true
+      - name: Check Dart formatting
+        if: matrix.package == 'app'
+        working-directory: app
+        run: dart format --output=none --set-exit-if-changed lib test pigeons
+      - name: Check Hub Dart formatting
+        if: matrix.package == 'hub'
+        working-directory: hub
+        run: dart format --output=none --set-exit-if-changed lib test
+      - name: Check shared Dart formatting
+        if: matrix.package == 'packages/zynko_shared'
+        working-directory: packages/zynko_shared
+        run: dart format --output=none --set-exit-if-changed lib test
+      - name: Analyze
+        working-directory: ${{ matrix.package }}
+        run: flutter analyze
+      - name: Run Flutter tests
+        working-directory: ${{ matrix.package }}
+        run: flutter test
+
+  android-native:
+    name: Android native compile and unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.6
+          channel: stable
+          cache: true
+      - name: Resolve Flutter packages
+        working-directory: app
+        run: flutter pub get
+      - name: Configure Android local SDK paths
+        run: printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_ROOT" "$ANDROID_HOME" > app/android/local.properties
+      - name: Compile Android camera app and run JVM unit tests
+        working-directory: app/android
+        run: ./gradlew :app:compileDebugKotlin :app:testDebugUnitTest
+
+  hub-desktop-build:
+    name: Hub desktop build (${{ matrix.platform }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            runner: ubuntu-latest
+            build-command: flutter build linux --release
+            artifact-path: hub/build/installers/
+          - platform: windows
+            runner: windows-latest
+            build-command: flutter build windows --release
+            artifact-path: hub/build/installers/
+          - platform: macos
+            runner: macos-26
+            build-command: flutter build macos --release
+            artifact-path: hub/build/installers/
+    steps:
+      - uses: actions/checkout@v6
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.6
+          channel: stable
+          cache: true
+      - name: Install Linux desktop build dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake libgtk-3-dev liblzma-dev libsecret-1-dev ninja-build pkg-config
+      - name: Resolve Hub dependencies
+        working-directory: hub
+        run: flutter pub get
+      - name: Build Hub release bundle
+        working-directory: hub
+        run: ${{ matrix.build-command }}
+      - name: Package Linux Hub bundle
+        if: matrix.platform == 'linux'
+        run: |
+          mkdir -p hub/build/installers
+          tar -C hub/build/linux/x64/release -czf hub/build/installers/ZynkoHub-linux-x64.tar.gz bundle
+          (cd hub/build/installers && sha256sum ZynkoHub-linux-x64.tar.gz > SHA256SUMS)
+      - name: Install Inno Setup
+        if: matrix.platform == 'windows'
+        run: choco install innosetup --yes --no-progress
+      - name: Sign Windows Hub executable
+        if: matrix.platform == 'windows' && vars.WINDOWS_SIGNING_ENABLED == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_SIGNING_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_BASE64 }}
+          WINDOWS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_PASSWORD }}
+        run: ./hub/scripts/sign_windows.ps1 -Path hub/build/windows/x64/runner/Release/control_hub.exe
+      - name: Build Windows per-user installer
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $versionLine = Select-String -Path hub/pubspec.yaml -Pattern '^version:'
+          $version = ($versionLine.Line -replace '^version:\s*', '') -replace '\+.*$', ''
+          New-Item -ItemType Directory -Force hub/build/installers | Out-Null
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" hub/windows/installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Sign Windows Hub installer
+        if: matrix.platform == 'windows' && vars.WINDOWS_SIGNING_ENABLED == 'true'
+        shell: pwsh
+        env:
+          WINDOWS_SIGNING_CERTIFICATE_BASE64: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_BASE64 }}
+          WINDOWS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERTIFICATE_PASSWORD }}
+        run: ./hub/scripts/sign_windows.ps1 -Path (Get-ChildItem hub/build/installers -Filter '*.exe' | Select-Object -First 1).FullName
+      - name: Checksum Windows installer
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $package = Get-ChildItem hub/build/installers -Filter '*.exe' | Select-Object -First 1
+          $hash = Get-FileHash -LiteralPath $package.FullName -Algorithm SHA256
+          "$($hash.Hash.ToLowerInvariant())  $($package.Name)" | Set-Content "$($package.FullName).sha256"
+      - name: Build and optionally sign/notarize macOS package
+        if: matrix.platform == 'macos'
+        env:
+          MACOS_SIGNING_ENABLED: ${{ vars.MACOS_SIGNING_ENABLED }}
+          MACOS_SIGNING_CERTIFICATE_BASE64: ${{ secrets.MACOS_SIGNING_CERTIFICATE_BASE64 }}
+          MACOS_SIGNING_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_SIGNING_CERTIFICATE_PASSWORD }}
+          MACOS_SIGNING_IDENTITY: ${{ vars.MACOS_SIGNING_IDENTITY }}
+          MACOS_KEYCHAIN_PASSWORD: ${{ secrets.MACOS_KEYCHAIN_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          bash hub/scripts/package_macos_hub.sh hub/build/macos/Build/Products/Release/control_hub.app hub/build/installers
+      - name: Upload Hub development package
+        uses: actions/upload-artifact@v4
+        with:
+          name: zynko-hub-${{ matrix.platform }}-${{ github.sha }}
+          path: ${{ matrix.artifact-path }}
+          if-no-files-found: error
+          retention-days: 7
+
+  ios-compile:
+    name: iOS camera app compile
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v6
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.6
+          channel: stable
+          cache: true
+      - name: Resolve app dependencies
+        working-directory: app
+        run: flutter pub get
+      - name: Compile iOS app without signing
+        working-directory: app
+        run: flutter build ios --no-codesign
+
+  bridge-generated:
+    name: bridge generated bindings
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@1.97.1
+        with:
+          components: rustfmt
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.6
+          channel: stable
+          cache: true
+      - name: Resolve bridge dependencies
+        working-directory: bridge
+        run: flutter pub get
+      - name: Install Flutter Rust Bridge code generator
+        run: cargo install flutter_rust_bridge_codegen --version 2.13.0 --locked
+      - name: Regenerate bindings
+        working-directory: bridge
+        run: flutter_rust_bridge_codegen generate
+      - name: Normalize generated Rust formatting
+        run: cargo fmt --all --manifest-path core/Cargo.toml
+      - name: Reject stale generated bindings
+        run: git diff --exit-code -- bridge/lib/src/rust core/crates/ffi/src/frb_generated.rs
+
+  app-pigeon-generated:
+    name: app Pigeon bindings
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.6
+          channel: stable
+          cache: true
+      - name: Resolve app dependencies
+        working-directory: app
+        run: flutter pub get
+      - name: Regenerate typed platform bindings
+        working-directory: app
+        run: dart run pigeon --input pigeons/camera_shell.dart
+      - name: Format generated Dart bindings
+        working-directory: app
+        run: dart format lib/src/pigeon/camera_shell.g.dart
+      - name: Reject stale generated platform bindings
+        run: git diff --exit-code -- app/lib/src/pigeon/camera_shell.g.dart app/android/app/src/main/kotlin/dev/zynko/camera_app/CameraShell.g.kt app/ios/Runner/CameraShell.g.swift
+
+  secrets:
+    name: secrets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: false
