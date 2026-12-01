@@ -545,16 +545,17 @@ impl PairingService for FakePairing {
         CameraPairing::with_lock(self.pin.clone(), self.camera_id.clone(), self.lock.clone())
     }
 
-    fn issue_secrets(&self) -> PairingSecrets {
+    fn issue_secrets(&self) -> Result<PairingSecrets, String> {
         let token = self.tokens.lock().expect("token lock").issue();
-        PairingSecrets {
+        Ok(PairingSecrets {
             token,
             fingerprint: self.fingerprint.clone(),
-        }
+        })
     }
 
-    fn revoke_token(&self, token: &str) {
+    fn revoke_token(&self, token: &str) -> Result<(), String> {
         self.tokens.lock().expect("token lock").revoke(token);
+        Ok(())
     }
 }
 

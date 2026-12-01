@@ -11,6 +11,16 @@
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
+		A11000000000000000000001 /* CameraShell.g.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11000000000000000000002 /* CameraShell.g.swift */; };
+		A11000000000000000000003 /* CameraFrameTexture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11000000000000000000004 /* CameraFrameTexture.swift */; };
+		A11000000000000000000005 /* CameraShellPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11000000000000000000006 /* CameraShellPlugin.swift */; };
+		A11000000000000000000007 /* CameraAudioCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11000000000000000000008 /* CameraAudioCapture.swift */; };
+		A11000000000000000000009 /* CameraShellPluginNdi.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11000000000000000000010 /* CameraShellPluginNdi.swift */; };
+		A11000000000000000000011 /* CameraShellPluginAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11000000000000000000012 /* CameraShellPluginAudio.swift */; };
+		A11000000000000000000013 /* CameraShellPluginHealth.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11000000000000000000014 /* CameraShellPluginHealth.swift */; };
+		A11000000000000000000015 /* CameraShellPluginCapabilities.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11000000000000000000016 /* CameraShellPluginCapabilities.swift */; };
+		A11000000000000000000017 /* CameraShellPluginControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11000000000000000000018 /* CameraShellPluginControls.swift */; };
+		A11000000000000000000019 /* CameraShellPluginDisplayAndLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11000000000000000000020 /* CameraShellPluginDisplayAndLinks.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
@@ -52,6 +62,16 @@
 		3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.plist.xml; name = AppFrameworkInfo.plist; path = Flutter/AppFrameworkInfo.plist; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		A11000000000000000000002 /* CameraShell.g.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraShell.g.swift; sourceTree = "<group>"; };
+		A11000000000000000000004 /* CameraFrameTexture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraFrameTexture.swift; sourceTree = "<group>"; };
+		A11000000000000000000006 /* CameraShellPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraShellPlugin.swift; sourceTree = "<group>"; };
+		A11000000000000000000008 /* CameraAudioCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraAudioCapture.swift; sourceTree = "<group>"; };
+		A11000000000000000000010 /* CameraShellPluginNdi.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraShellPluginNdi.swift; sourceTree = "<group>"; };
+		A11000000000000000000012 /* CameraShellPluginAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraShellPluginAudio.swift; sourceTree = "<group>"; };
+		A11000000000000000000014 /* CameraShellPluginHealth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraShellPluginHealth.swift; sourceTree = "<group>"; };
+		A11000000000000000000016 /* CameraShellPluginCapabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraShellPluginCapabilities.swift; sourceTree = "<group>"; };
+		A11000000000000000000018 /* CameraShellPluginControls.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraShellPluginControls.swift; sourceTree = "<group>"; };
+		A11000000000000000000020 /* CameraShellPluginDisplayAndLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CameraShellPluginDisplayAndLinks.swift; sourceTree = "<group>"; };
 		7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
@@ -130,6 +150,16 @@
 				1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */,
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
+				A11000000000000000000002 /* CameraShell.g.swift */,
+				A11000000000000000000004 /* CameraFrameTexture.swift */,
+				A11000000000000000000006 /* CameraShellPlugin.swift */,
+				A11000000000000000000008 /* CameraAudioCapture.swift */,
+				A11000000000000000000010 /* CameraShellPluginNdi.swift */,
+				A11000000000000000000012 /* CameraShellPluginAudio.swift */,
+				A11000000000000000000014 /* CameraShellPluginHealth.swift */,
+				A11000000000000000000016 /* CameraShellPluginCapabilities.swift */,
+				A11000000000000000000018 /* CameraShellPluginControls.swift */,
+				A11000000000000000000020 /* CameraShellPluginDisplayAndLinks.swift */,
 				A00000000000000000000002 /* ZynkoNdiSender.h */,
 				A00000000000000000000003 /* ZynkoNdiSender.mm */,
 				A00000000000000000000001 /* libndi_ios.a */,
@@ -295,6 +325,16 @@
 			buildActionMask = 2147483647;
 			files = (
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
+				A11000000000000000000001 /* CameraShell.g.swift in Sources */,
+				A11000000000000000000003 /* CameraFrameTexture.swift in Sources */,
+				A11000000000000000000005 /* CameraShellPlugin.swift in Sources */,
+				A11000000000000000000007 /* CameraAudioCapture.swift in Sources */,
+				A11000000000000000000009 /* CameraShellPluginNdi.swift in Sources */,
+				A11000000000000000000011 /* CameraShellPluginAudio.swift in Sources */,
+				A11000000000000000000013 /* CameraShellPluginHealth.swift in Sources */,
+				A11000000000000000000015 /* CameraShellPluginCapabilities.swift in Sources */,
+				A11000000000000000000017 /* CameraShellPluginControls.swift in Sources */,
+				A11000000000000000000019 /* CameraShellPluginDisplayAndLinks.swift in Sources */,
 				A00000000000000000000011 /* ZynkoNdiSender.mm in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,

@@ -11,3 +11,6 @@ String greet({required String name}) =>
     RustLib.instance.api.crateApiSimpleGreet(name: name);
 
 int protocolVersion() => RustLib.instance.api.crateApiSimpleProtocolVersion();
+
+void configureStorageRoot({required String path}) =>
+    RustLib.instance.api.crateApiSimpleConfigureStorageRoot(path: path);

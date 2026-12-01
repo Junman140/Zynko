@@ -89,6 +89,12 @@ class CameraRuntimeController extends Notifier<CameraRuntimeState> {
     );
   }
 
+  void setDisplayRotation(int degrees) {
+    state = state.copyWith(
+      diagnostics: {...state.diagnostics, 'display_rotation_degrees': degrees},
+    );
+  }
+
   void setActualValues(Map<String, dynamic> values) {
     state = state.copyWith(actualValues: {...state.actualValues, ...values});
   }

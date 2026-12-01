@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL_VERSION: u16 = 1;
+pub const PROTOCOL_VERSION: u16 = 2;
+pub const MIN_SUPPORTED_PROTOCOL_VERSION: u16 = PROTOCOL_VERSION - 1;
 
 pub fn unix_time_ms() -> u64 {
     std::time::SystemTime::now()
@@ -167,7 +168,9 @@ impl Message {
     }
 
     pub fn reply_for(request: &Message, ts: u64, payload: serde_json::Value) -> Self {
-        Self::reply(request.id.clone(), request.name.clone(), ts, payload)
+        let mut reply = Self::reply(request.id.clone(), request.name.clone(), ts, payload);
+        reply.v = request.v;
+        reply
     }
 
     pub fn error(
@@ -189,7 +192,9 @@ impl Message {
     }
 
     pub fn error_for(request: &Message, ts: u64, error: ProtocolError) -> Self {
-        Self::error(request.id.clone(), request.name.clone(), ts, error)
+        let mut reply = Self::error(request.id.clone(), request.name.clone(), ts, error);
+        reply.v = request.v;
+        reply
     }
 
     pub fn event(
@@ -211,7 +216,7 @@ impl Message {
     }
 
     pub fn validate_version(&self) -> Result<(), ProtocolError> {
-        if self.v == PROTOCOL_VERSION {
+        if (MIN_SUPPORTED_PROTOCOL_VERSION..=PROTOCOL_VERSION).contains(&self.v) {
             Ok(())
         } else {
             Err(ProtocolError::new(ErrorCode::UnsupportedVersion))
@@ -243,7 +248,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(message).unwrap(),
             json!({
-                "v": 1,
+                "v": 2,
                 "id": "c1f2",
                 "type": "cmd",
                 "name": "camera.set",
@@ -272,6 +277,27 @@ mod tests {
             message.validate_version(),
             Err(ProtocolError::new(ErrorCode::UnsupportedVersion))
         );
+
+        message.v = MIN_SUPPORTED_PROTOCOL_VERSION - 1;
+        assert_eq!(
+            message.validate_version(),
+            Err(ProtocolError::new(ErrorCode::UnsupportedVersion))
+        );
+    }
+
+    #[test]
+    fn current_and_previous_versions_are_accepted_and_replies_echo_the_peer_version() {
+        for version in MIN_SUPPORTED_PROTOCOL_VERSION..=PROTOCOL_VERSION {
+            let mut request = Message::command("req", "state.get", 0, json!({}));
+            request.v = version;
+            request.validate_version().unwrap();
+
+            assert_eq!(Message::reply_for(&request, 1, json!({})).v, version);
+            assert_eq!(
+                Message::error_for(&request, 1, ProtocolError::new(ErrorCode::Unsupported)).v,
+                version
+            );
+        }
     }
 
     #[test]

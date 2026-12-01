@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -332041338;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1218746186;
 
 // Section: executor
 
@@ -404,6 +404,36 @@ fn wire__crate__api__camera_server__camera_server_info_impl(
                     .await,
                 )
             }
+        },
+    )
+}
+fn wire__crate__api__simple__configure_storage_root_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "configure_storage_root",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::simple::configure_storage_root(api_path)?;
+                std::result::Result::Ok(output_ok)
+            })())
         },
     )
 }
@@ -3003,123 +3033,123 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        9 => wire__crate__api__client__connect_camera_impl(port, ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__controller_server__controller_server_info_impl(
+        10 => wire__crate__api__client__connect_camera_impl(port, ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__controller_server__controller_server_info_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        12 => wire__crate__api__client__disconnect_camera_impl(port, ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__simple__init_app_impl(port, ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__ndi__ndi_latest_frame_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__ndi__ndi_latest_thumbnail_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__ndi__ndi_list_sources_impl(port, ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__ndi__ndi_program_frame_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__ndi__ndi_send_program_output_frame_impl(
+        13 => wire__crate__api__client__disconnect_camera_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__simple__init_app_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__ndi__ndi_latest_frame_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__ndi__ndi_latest_thumbnail_impl(port, ptr, rust_vec_len, data_len),
+        23 => wire__crate__api__ndi__ndi_list_sources_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__ndi__ndi_program_frame_impl(port, ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__ndi__ndi_send_program_output_frame_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        29 => wire__crate__api__ndi__ndi_send_program_transition_frame_impl(
+        30 => wire__crate__api__ndi__ndi_send_program_transition_frame_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        33 => wire__crate__api__ndi__ndi_start_receive_impl(port, ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__pairing__pair_camera_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__pairing__pairing_step_error_code_impl(
+        34 => wire__crate__api__ndi__ndi_start_receive_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__pairing__pair_camera_impl(port, ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__pairing__pairing_step_error_code_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        40 => wire__crate__api__pairing__pairing_step_error_retry_after_seconds_impl(
+        41 => wire__crate__api__pairing__pairing_step_error_retry_after_seconds_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        44 => wire__crate__api__camera_server__publish_camera_server_format_impl(
+        45 => wire__crate__api__camera_server__publish_camera_server_format_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        45 => wire__crate__api__camera_server__publish_camera_server_health_impl(
+        46 => wire__crate__api__camera_server__publish_camera_server_health_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        46 => wire__crate__api__camera_server__publish_camera_server_lut_status_impl(
+        47 => wire__crate__api__camera_server__publish_camera_server_lut_status_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        47 => wire__crate__api__camera_server__publish_camera_server_output_impl(
+        48 => wire__crate__api__camera_server__publish_camera_server_output_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        48 => wire__crate__api__camera_server__publish_camera_server_state_impl(
+        49 => wire__crate__api__camera_server__publish_camera_server_state_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        49 => wire__crate__api__state__publish_camera_state_impl(port, ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__controller_server__publish_switcher_state_impl(
+        50 => wire__crate__api__state__publish_camera_state_impl(port, ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__controller_server__publish_switcher_state_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        52 => wire__crate__api__client__send_camera_binary_impl(port, ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__camera_server__start_camera_server_impl(
+        53 => wire__crate__api__client__send_camera_binary_impl(port, ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__camera_server__start_camera_server_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        54 => wire__crate__api__controller_server__start_controller_server_impl(
+        55 => wire__crate__api__controller_server__start_controller_server_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        55 => wire__crate__api__camera_server__stop_camera_server_impl(
+        56 => wire__crate__api__camera_server__stop_camera_server_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        56 => wire__crate__api__controller_server__stop_controller_server_impl(
+        57 => wire__crate__api__controller_server__stop_controller_server_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        57 => wire__crate__api__client__subscribe_camera_events_impl(
+        58 => wire__crate__api__client__subscribe_camera_events_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        58 => {
+        59 => {
             wire__crate__api__state__subscribe_camera_state_impl(port, ptr, rust_vec_len, data_len)
         }
-        59 => wire__crate__api__controller_server__subscribe_controller_commands_impl(
+        60 => wire__crate__api__controller_server__subscribe_controller_commands_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        60 => wire__crate__api__camera_server__subscribe_remote_camera_commands_impl(
+        61 => wire__crate__api__camera_server__subscribe_remote_camera_commands_impl(
             port,
             ptr,
             rust_vec_len,
@@ -3137,32 +3167,33 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        11 => wire__crate__api__envelope__decode_envelope_impl(ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__discovery__endpoint_qr_uri_impl(ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__simple__greet_impl(ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__hub__hub_protocol_version_impl(ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__hub__hub_txt_impl(ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__state__initial_camera_state_impl(ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__discovery__manual_endpoint_impl(ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__ndi__ndi_next_program_tick_impl(ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__ndi__ndi_receive_status_impl(ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__ndi__ndi_sdk_available_impl(ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__ndi__ndi_sdk_error_impl(ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__ndi__ndi_set_audio_control_impl(ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__ndi__ndi_set_program_output_audio_impl(ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__ndi__ndi_start_program_output_impl(ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__ndi__ndi_stop_program_output_impl(ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__ndi__ndi_stop_receive_impl(ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__capabilities__normalize_camera_capabilities_impl(
+        9 => wire__crate__api__simple__configure_storage_root_impl(ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__envelope__decode_envelope_impl(ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__discovery__endpoint_qr_uri_impl(ptr, rust_vec_len, data_len),
+        15 => wire__crate__api__simple__greet_impl(ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__hub__hub_protocol_version_impl(ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__hub__hub_txt_impl(ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__state__initial_camera_state_impl(ptr, rust_vec_len, data_len),
+        20 => wire__crate__api__discovery__manual_endpoint_impl(ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__ndi__ndi_next_program_tick_impl(ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__ndi__ndi_receive_status_impl(ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__ndi__ndi_sdk_available_impl(ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__ndi__ndi_sdk_error_impl(ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__ndi__ndi_set_audio_control_impl(ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__ndi__ndi_set_program_output_audio_impl(ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__ndi__ndi_start_program_output_impl(ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__ndi__ndi_stop_program_output_impl(ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__ndi__ndi_stop_receive_impl(ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__capabilities__normalize_camera_capabilities_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        37 => wire__crate__api__state__normalize_camera_state_impl(ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__hub__parse_hub_txt_impl(ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__discovery__parse_qr_endpoint_impl(ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__simple__protocol_version_impl(ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__discovery__secure_endpoint_qr_uri_impl(ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__state__normalize_camera_state_impl(ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__hub__parse_hub_txt_impl(ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__discovery__parse_qr_endpoint_impl(ptr, rust_vec_len, data_len),
+        44 => wire__crate__api__simple__protocol_version_impl(ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__discovery__secure_endpoint_qr_uri_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

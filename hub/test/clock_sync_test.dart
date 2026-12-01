@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:control_hub/clock_sync.dart';
 import 'package:control_hub/hub_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zynko_shared/zynko_shared.dart';
 
 void main() {
   test('four timestamps estimate camera-minus-hub offset and network RTT', () {
@@ -66,18 +67,53 @@ void main() {
         },
       );
       controller.addManual('clock-camera', '10.0.0.8', 9200);
-      await controller.connect('clock-camera');
+      await controller.connect('clock-camera', token: 'test-token');
 
-      final estimate = await controller.synchronizeCameraClock('clock-camera');
+      final syncResult = await controller.synchronizeCameraClock(
+        'clock-camera',
+      );
 
       expect(syncRequests, 10);
       expect(appliedOffsets, hasLength(1));
-      expect(estimate, isNotNull);
-      expect(estimate!.sampleCount, 10);
+      expect(syncResult, isA<ZynkoSuccess<ClockSyncEstimate?>>());
+      final estimate = (syncResult as ZynkoSuccess<ClockSyncEstimate?>).value!;
+      expect(estimate.sampleCount, 10);
       expect(estimate.cameraMinusHubOffsetMs, greaterThan(0));
       expect(estimate.roundTripMs, greaterThanOrEqualTo(0));
       expect(appliedOffsets.single, estimate.cameraMinusHubOffsetMs);
       expect(controller.clockSyncFor('clock-camera'), same(estimate));
+      controller.dispose();
+    },
+  );
+
+  test(
+    'clock sync returns a safe typed failure when every sample fails',
+    () async {
+      final controller = HubController(
+        protocolVersionOverride: 1,
+        connectOverride: (_, _) async => BigInt.from(15),
+        cameraRequestOverride: (_, name, _) async {
+          if (name == 'time.sync') {
+            throw StateError('private timing transport detail');
+          }
+          return '{"ok":true,"payload":{}}';
+        },
+      );
+      controller.addManual('clock-offline', '10.0.0.9', 9200);
+      await controller.connect('clock-offline', token: 'test-token');
+
+      final result = await controller.synchronizeCameraClock(
+        'clock-offline',
+        sampleCount: 2,
+      );
+
+      expect(result, isA<ZynkoFailureResult<ClockSyncEstimate?>>());
+      expect(
+        (result as ZynkoFailureResult<ClockSyncEstimate?>).failure.code,
+        'camera.clock_sync_no_valid_samples',
+      );
+      expect(result.failure.message, isNot(contains('private timing')));
+      expect(controller.clockSyncFor('clock-offline'), isNull);
       controller.dispose();
     },
   );

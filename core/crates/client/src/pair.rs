@@ -13,7 +13,10 @@ use zynko_pairing::{
     HubPairing, PairingConfirm, PairingError, PairingFinish, PairingSecrets, PairingShare,
     PairingWelcome, Pin, PinnedIdentity,
 };
-use zynko_proto::{ErrorCode, LinkConfig, Message, MessageType, ProtocolError, unix_time_ms};
+use zynko_proto::{
+    ErrorCode, LinkConfig, MIN_SUPPORTED_PROTOCOL_VERSION, Message, MessageType, PROTOCOL_VERSION,
+    ProtocolError, unix_time_ms,
+};
 
 use crate::error::ClientError;
 use crate::tls::pinned_client_config;
@@ -79,24 +82,65 @@ pub async fn pair_camera(
     pinned: Option<&PinnedIdentity>,
     config: &LinkConfig,
 ) -> Result<PairingSecrets, PairingClientError> {
+    let mut last_version_error = None;
+    for version in (MIN_SUPPORTED_PROTOCOL_VERSION..=PROTOCOL_VERSION).rev() {
+        match pair_camera_at_version(control_url, hub_id, pin, pinned, config, version).await {
+            Ok(secrets) => return Ok(secrets),
+            Err(PairingClientError::Rejected(error))
+                if error.code == ErrorCode::UnsupportedVersion
+                    && version > MIN_SUPPORTED_PROTOCOL_VERSION =>
+            {
+                last_version_error = Some(PairingClientError::Rejected(error));
+            }
+            Err(error) => return Err(error),
+        }
+    }
+    Err(last_version_error.unwrap_or_else(|| {
+        PairingClientError::Rejected(ProtocolError::new(ErrorCode::UnsupportedVersion))
+    }))
+}
+
+async fn pair_camera_at_version(
+    control_url: &str,
+    hub_id: &str,
+    pin: &Pin,
+    pinned: Option<&PinnedIdentity>,
+    config: &LinkConfig,
+    protocol_version: u16,
+) -> Result<PairingSecrets, PairingClientError> {
     let pair_url = format!("{}/pair", control_url.trim_end_matches('/'));
     let socket = open_socket(&pair_url, pinned).await?;
     let (mut tx, mut rx) = socket.split();
 
     let (mut hub, hello) = HubPairing::new(hub_id);
-    let welcome: PairingWelcome =
-        round_trip(&mut tx, &mut rx, "pairing.hello", &hello, config).await?;
+    let welcome: PairingWelcome = round_trip(
+        &mut tx,
+        &mut rx,
+        "pairing.hello",
+        &hello,
+        config,
+        protocol_version,
+    )
+    .await?;
 
     let (share, confirm) = hub.on_welcome(welcome, pin).map_err(map_pairing_error)?;
     let payload = ShareWithConfirm { share, confirm };
-    let reply: FinishReply =
-        match round_trip(&mut tx, &mut rx, "pairing.share", &payload, config).await {
-            Ok(reply) => reply,
-            Err(PairingClientError::Rejected(error)) if error.code == ErrorCode::Unauthorized => {
-                return Err(PairingClientError::WrongPin);
-            }
-            Err(error) => return Err(error),
-        };
+    let reply: FinishReply = match round_trip(
+        &mut tx,
+        &mut rx,
+        "pairing.share",
+        &payload,
+        config,
+        protocol_version,
+    )
+    .await
+    {
+        Ok(reply) => reply,
+        Err(PairingClientError::Rejected(error)) if error.code == ErrorCode::Unauthorized => {
+            return Err(PairingClientError::WrongPin);
+        }
+        Err(error) => return Err(error),
+    };
 
     let _ = tx.send(WsMessage::Close(None)).await;
     hub.on_confirm_and_finish(&reply.confirm, &reply.finish)
@@ -143,6 +187,7 @@ async fn round_trip<T, Out, Sink, Stream>(
     name: &str,
     payload: &T,
     config: &LinkConfig,
+    protocol_version: u16,
 ) -> Result<Out, PairingClientError>
 where
     T: serde::Serialize,
@@ -154,7 +199,8 @@ where
     let id = random_id();
     let value = serde_json::to_value(payload)
         .map_err(|error| PairingClientError::Protocol(error.to_string()))?;
-    let command = Message::command(&id, name, unix_time_ms(), value);
+    let mut command = Message::command(&id, name, unix_time_ms(), value);
+    command.v = protocol_version;
     tx.send(WsMessage::Text(command.to_string().into()))
         .await
         .map_err(|error| PairingClientError::Connect(format!("{error:?}")))?;
@@ -177,6 +223,17 @@ where
                     .map_err(|error| PairingClientError::Protocol(error.to_string()))?;
                 if reply.kind != MessageType::Res || reply.id != id {
                     continue;
+                }
+                if reply.v != protocol_version
+                    && !reply
+                        .error
+                        .as_ref()
+                        .is_some_and(|error| error.code == ErrorCode::UnsupportedVersion)
+                {
+                    return Err(PairingClientError::Protocol(format!(
+                        "peer protocol mismatch: expected {protocol_version}, received {}",
+                        reply.v
+                    )));
                 }
                 if reply.ok == Some(true) {
                     let value: Value = reply.payload.unwrap_or(Value::Null);

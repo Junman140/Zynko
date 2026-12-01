@@ -14,8 +14,8 @@ use zynko_proto::{ErrorCode, Message, ProtocolError, unix_time_ms};
 /// session and the secrets (token + fingerprint) to hand back on success.
 pub trait PairingService: Send + Sync + 'static {
     fn new_session(&self) -> CameraPairing;
-    fn issue_secrets(&self) -> PairingSecrets;
-    fn revoke_token(&self, token: &str);
+    fn issue_secrets(&self) -> Result<PairingSecrets, String>;
+    fn revoke_token(&self, token: &str) -> Result<(), String>;
 }
 
 /// Drives the four-message PAKE exchange over an already-accepted WebSocket.
@@ -35,6 +35,7 @@ where
     R: StreamExt<Item = Result<WsMessage, tokio_tungstenite::tungstenite::Error>> + Unpin,
 {
     let mut session: Option<CameraPairing> = None;
+    let mut negotiated_version = None;
     while let Some(frame) = rx.next().await {
         let Ok(WsMessage::Text(text)) = frame else {
             continue;
@@ -54,6 +55,25 @@ where
                 return Err(());
             }
             continue;
+        }
+        match negotiated_version {
+            Some(version) if msg.v != version => {
+                let reply = Message::error_for(
+                    &msg,
+                    now,
+                    ProtocolError::new(ErrorCode::UnsupportedVersion),
+                );
+                if tx
+                    .send(WsMessage::Text(reply.to_string().into()))
+                    .await
+                    .is_err()
+                {
+                    return Err(());
+                }
+                continue;
+            }
+            None if msg.name == "pairing.hello" => negotiated_version = Some(msg.v),
+            _ => {}
         }
         if msg.kind != zynko_proto::MessageType::Cmd {
             let reply = bad_state(&msg, now);
@@ -83,20 +103,26 @@ where
             "pairing.share" => match session.take() {
                 Some(mut active) => match decode::<ShareWithConfirm>(&msg) {
                     Ok(payload) => match active.on_share(payload.share) {
-                        Ok(()) => {
-                            let secrets = pairing.issue_secrets();
-                            match active.on_confirm(&payload.confirm, &secrets, Instant::now()) {
-                                Ok((confirm, finish)) => Message::reply_for(
-                                    &msg,
-                                    now,
-                                    json!({ "confirm": confirm, "finish": finish }),
-                                ),
-                                Err(error) => {
-                                    pairing.revoke_token(&secrets.token);
-                                    pairing_error(&msg, now, error)
+                        Ok(()) => match pairing.issue_secrets() {
+                            Ok(secrets) => {
+                                match active.on_confirm(&payload.confirm, &secrets, Instant::now())
+                                {
+                                    Ok((confirm, finish)) => Message::reply_for(
+                                        &msg,
+                                        now,
+                                        json!({ "confirm": confirm, "finish": finish }),
+                                    ),
+                                    Err(error) => {
+                                        if pairing.revoke_token(&secrets.token).is_ok() {
+                                            pairing_error(&msg, now, error)
+                                        } else {
+                                            bad_state(&msg, now)
+                                        }
+                                    }
                                 }
                             }
-                        }
+                            Err(_) => bad_state(&msg, now),
+                        },
                         Err(error) => pairing_error(&msg, now, error),
                     },
                     Err(()) => invalid_payload(&msg, now),
@@ -138,7 +164,7 @@ fn bad_state(msg: &Message, now: u64) -> Message {
 fn pairing_error(msg: &Message, now: u64, error: PairingError) -> Message {
     match error {
         PairingError::Locked { retry_after } => Message {
-            v: zynko_proto::PROTOCOL_VERSION,
+            v: msg.v,
             id: msg.id.clone(),
             kind: zynko_proto::MessageType::Res,
             name: msg.name.clone(),

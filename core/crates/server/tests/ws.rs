@@ -6,7 +6,9 @@ use serde_json::{Value, json};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 use tokio_tungstenite::tungstenite::Message as WsMessage;
-use zynko_proto::{ErrorCode, LinkConfig, Message, MessageType, ProtocolError, unix_time_ms};
+use zynko_proto::{
+    ErrorCode, LinkConfig, Message, MessageType, PROTOCOL_VERSION, ProtocolError, unix_time_ms,
+};
 use zynko_server::{CameraService, EventBus, serve};
 
 struct TestState {
@@ -110,7 +112,18 @@ async fn auth(
     >,
     token: &str,
 ) -> Message {
-    let auth = Message::command("auth-1", "auth", unix_time_ms(), json!({ "token": token }));
+    auth_with_version(ws, token, PROTOCOL_VERSION).await
+}
+
+async fn auth_with_version(
+    ws: &mut tokio_tungstenite::WebSocketStream<
+        tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>,
+    >,
+    token: &str,
+    version: u16,
+) -> Message {
+    let mut auth = Message::command("auth-1", "auth", unix_time_ms(), json!({ "token": token }));
+    auth.v = version;
     ws.send(WsMessage::Text(auth.to_string().into()))
         .await
         .unwrap();
@@ -219,12 +232,36 @@ async fn rejects_unsupported_protocol_versions() {
     auth(&mut ws, &harness.token).await;
 
     let mut cmd = Message::command("v9", "state.get", unix_time_ms(), json!({}));
-    cmd.v = 2;
+    cmd.v = PROTOCOL_VERSION + 1;
     ws.send(WsMessage::Text(cmd.to_string().into()))
         .await
         .unwrap();
     let reply = recv_res(&mut ws).await;
     assert_eq!(reply.error.unwrap().code, ErrorCode::UnsupportedVersion);
+    let _ = harness.shutdown.send(());
+}
+
+#[tokio::test]
+async fn current_server_interoperates_with_previous_protocol_version() {
+    let harness = start_server(fast_config()).await;
+    let mut ws = connect_raw(harness.addr, "/v1").await;
+    let authenticated = auth_with_version(
+        &mut ws,
+        &harness.token,
+        zynko_proto::MIN_SUPPORTED_PROTOCOL_VERSION,
+    )
+    .await;
+    assert_eq!(authenticated.ok, Some(true));
+    assert_eq!(authenticated.v, zynko_proto::MIN_SUPPORTED_PROTOCOL_VERSION);
+
+    let mut command = Message::command("old-v1", "state.get", unix_time_ms(), json!({}));
+    command.v = zynko_proto::MIN_SUPPORTED_PROTOCOL_VERSION;
+    ws.send(WsMessage::Text(command.to_string().into()))
+        .await
+        .unwrap();
+    let reply = recv_res(&mut ws).await;
+    assert_eq!(reply.ok, Some(true));
+    assert_eq!(reply.v, zynko_proto::MIN_SUPPORTED_PROTOCOL_VERSION);
     let _ = harness.shutdown.send(());
 }
 

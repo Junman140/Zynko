@@ -1,13 +1,18 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' as io;
 import 'dart:typed_data';
 
 import 'package:control_hub/hub_controller.dart';
+import 'package:control_hub/hub_credential_store.dart';
+import 'package:control_hub/hub_profile_repository.dart';
+import 'package:control_hub/hub_switcher_state_repository.dart';
 import 'package:control_hub/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zynko_core/zynko_core.dart';
+import 'package:zynko_shared/zynko_shared.dart';
 
 class _HubRustApi extends Fake implements RustLibApi {
   bool ndiAvailable = false;
@@ -213,9 +218,68 @@ class _HubRustApi extends Fake implements RustLibApi {
   }
 }
 
+class _FailingHubProfileRepository implements HubProfileRepository {
+  @override
+  Future<List<HubProfile>> load() async => throw StateError('storage offline');
+
+  @override
+  Future<void> save(List<HubProfile> profiles) async {}
+}
+
+class _FailingHubSwitcherStateRepository implements HubSwitcherStateRepository {
+  @override
+  Future<Map<String, dynamic>?> load() async =>
+      throw StateError('preferences unavailable');
+
+  @override
+  Future<void> save(Map<String, dynamic> state) async {}
+}
+
 final _hubRustApi = _HubRustApi();
 
 Widget _wrap(Widget child) => MaterialApp(home: child);
+
+Finder _navDestination(String label) => find.descendant(
+  of: find.byType(NavigationRail),
+  matching: find.text(label),
+);
+
+Finder _fieldWithLabel(String label) => find.byWidgetPredicate(
+  (widget) => widget is TextField && widget.decoration?.labelText == label,
+);
+
+Future<void> _addNdiSource(WidgetTester tester, String name) async {
+  await tester.tap(find.text('Add input'));
+  await tester.pumpAndSettle();
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 120)),
+  );
+  await tester.pumpAndSettle();
+  final tile = find.ancestor(
+    of: find.text(name),
+    matching: find.byType(ListTile),
+  );
+  await tester.tap(
+    find.descendant(
+      of: tile,
+      matching: find.widgetWithText(FilledButton, 'Add'),
+    ),
+  );
+  await tester.pump();
+  await tester.runAsync(
+    () => Future<void>.delayed(const Duration(milliseconds: 120)),
+  );
+  await tester.pumpAndSettle();
+}
+
+Future<void> _openCameraSettings(WidgetTester tester) async {
+  await tester.tap(find.text('Add input'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Camera connection'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byTooltip('Camera settings'));
+  await tester.pumpAndSettle();
+}
 
 void main() {
   setUpAll(() => RustLib.initMock(api: _hubRustApi));
@@ -243,8 +307,10 @@ void main() {
     });
 
     test('protocol compatibility names a mismatch', () {
+      expect(camera(proto: 2).isProtocolCompatible(2), isTrue);
+      expect(camera(proto: 1).isProtocolCompatible(2), isTrue);
+      expect(camera(proto: 3).isProtocolCompatible(2), isFalse);
       expect(camera(proto: 1).isProtocolCompatible(1), isTrue);
-      expect(camera(proto: 2).isProtocolCompatible(1), isFalse);
     });
   });
 
@@ -277,11 +343,57 @@ void main() {
       );
       controller.addManual('m-2', '10.0.0.6', 9200);
 
-      await controller.connect('m-2');
+      await controller.connect('m-2', token: 'test-token');
 
       final cam = controller.cameraList.single;
       expect(cam.linkHandle, BigInt.from(42));
       expect(cam.linkError, isNull);
+      controller.dispose();
+    });
+
+    test(
+      'manual disconnect wins against a pending connection result',
+      () async {
+        final handleCompleter = Completer<BigInt>();
+        var closedHandle = BigInt.zero;
+        final controller = HubController(
+          protocolVersionOverride: 1,
+          connectOverride: (_, _) => handleCompleter.future,
+          disconnectOverride: (handle) async => closedHandle = handle,
+        );
+        controller.addManual('pending-cam', '10.0.0.22', 9222);
+
+        final connecting = controller.connect(
+          'pending-cam',
+          token: 'test-token',
+        );
+        await controller.disconnect('pending-cam');
+        handleCompleter.complete(BigInt.from(77));
+        await connecting;
+
+        expect(controller.cameraList.single.linkHandle, isNull);
+        expect(closedHandle, BigInt.from(77));
+        controller.dispose();
+      },
+    );
+
+    test('removing a camera closes a pending connection result', () async {
+      final handleCompleter = Completer<BigInt>();
+      var closedHandle = BigInt.zero;
+      final controller = HubController(
+        protocolVersionOverride: 1,
+        connectOverride: (_, _) => handleCompleter.future,
+        disconnectOverride: (handle) async => closedHandle = handle,
+      );
+      controller.addManual('removed-cam', '10.0.0.23', 9223);
+
+      final connecting = controller.connect('removed-cam', token: 'test-token');
+      await controller.removeCamera('removed-cam');
+      handleCompleter.complete(BigInt.from(78));
+      await connecting;
+
+      expect(controller.cameraList, isEmpty);
+      expect(closedHandle, BigInt.from(78));
       controller.dispose();
     });
 
@@ -305,7 +417,7 @@ void main() {
           fingerprint: fingerprint,
         );
 
-        await controller.connect('secure-cam');
+        await controller.connect('secure-cam', token: 'test-token');
 
         expect(connectedUrl, 'wss://10.0.0.13:9471/v1');
         expect(controller.qrUriFor('secure-cam'), contains('&fp=$fingerprint'));
@@ -386,7 +498,7 @@ void main() {
         );
         controller.addManual('live-cam', '10.0.0.9', 9400);
 
-        await controller.connect('live-cam');
+        await controller.connect('live-cam', token: 'test-token');
 
         var camera = controller.cameraList.single;
         expect(camera.stateJson, contains('"iso":100.0'));
@@ -417,7 +529,7 @@ void main() {
 
         expect(
           await controller.applyCameraSettings('live-cam', {'iso': 640.0}),
-          isTrue,
+          isA<ZynkoSuccess<void>>(),
         );
         camera = controller.cameraList.single;
         expect((jsonDecode(camera.stateJson!) as Map)['iso'], 640.0);
@@ -430,7 +542,7 @@ void main() {
             fps: 60,
             force: true,
           ),
-          isTrue,
+          isA<ZynkoSuccess<void>>(),
         );
         events.add(
           HubEvent.message(
@@ -493,7 +605,7 @@ void main() {
           },
         );
         controller.addManual('lut-cam', '10.0.0.47', 9471);
-        await controller.connect('lut-cam');
+        await controller.connect('lut-cam', token: 'test-token');
 
         expect(
           await controller.uploadLutAsset(
@@ -501,7 +613,7 @@ void main() {
             sha256: hash,
             bytes: bytes,
           ),
-          isTrue,
+          isA<ZynkoSuccess<void>>(),
         );
         expect(controller.cameraList.single.linkError, isNull);
 
@@ -510,25 +622,78 @@ void main() {
       },
     );
 
-    test('connect failure surfaces an error instead of a handle', () async {
+    test('LUT transport failures return safe typed errors', () async {
+      final events = StreamController<HubEvent>.broadcast();
+      final diagnostics = DiagnosticsService();
+      final hash = List.filled(32, 'cd').join();
       final controller = HubController(
         protocolVersionOverride: 1,
-        connectOverride: (url, token) async => throw StateError('refused'),
+        connectOverride: (url, token) async => BigInt.from(48),
+        eventStreamOverride: (_) => events.stream,
+        cameraRequestOverride: (handle, name, payload) async => jsonEncode({
+          'v': 1,
+          'id': 'begin',
+          'kind': 'res',
+          'name': name,
+          'ts': 1,
+          'ok': true,
+          'payload': {'accepted': true, 'sha256': hash},
+        }),
+        cameraBinaryOverride: (_, _) async =>
+            throw StateError('private transport detail'),
+        diagnostics: diagnostics,
       );
-      controller.addManual('m-3', '10.0.0.7', 9300);
+      controller.addManual('lut-fail-cam', '10.0.0.48', 9471);
+      await controller.connect('lut-fail-cam', token: 'test-token');
 
-      await controller.connect('m-3');
+      final result = await controller.uploadLutAsset(
+        'lut-fail-cam',
+        sha256: hash,
+        bytes: Uint8List.fromList([1, 2, 3]),
+      );
 
-      final cam = controller.cameraList.single;
-      expect(cam.linkHandle, isNull);
-      expect(cam.linkError, contains('refused'));
+      expect(result, isA<ZynkoFailureResult<void>>());
+      expect(
+        (result as ZynkoFailureResult<void>).failure.code,
+        'lut.upload_failed',
+      );
+      final camera = controller.cameraList.single;
+      expect(camera.linkError, 'The camera operation failed.');
+      expect(camera.linkError, isNot(contains('private transport detail')));
+      expect(diagnostics.events.last.event, 'camera.operation_failed');
+      expect(diagnostics.events.last.fields['errorType'], 'StateError');
+
+      await events.close();
       controller.dispose();
     });
+
+    test(
+      'connect failure surfaces safe error text instead of a handle',
+      () async {
+        final controller = HubController(
+          protocolVersionOverride: 1,
+          connectOverride: (url, token) async => throw StateError('refused'),
+        );
+        controller.addManual('m-3', '10.0.0.7', 9300);
+
+        await controller.connect('m-3', token: 'test-token');
+
+        final cam = controller.cameraList.single;
+        expect(cam.linkHandle, isNull);
+        expect(
+          cam.linkError,
+          'Could not connect to the camera. Check its network and pairing status.',
+        );
+        expect(cam.linkError, isNot(contains('refused')));
+        controller.dispose();
+      },
+    );
 
     test('pair stores issued token and connects with it', () async {
       String? connectedWithToken;
       final controller = HubController(
         protocolVersionOverride: 1,
+        credentialStore: MemoryHubCredentialStore(),
         pairOverride: (url, hubId, pin) async {
           expect(url, 'ws://10.0.0.8:9400/v1');
           expect(hubId, startsWith('hub-'));
@@ -542,7 +707,8 @@ void main() {
       );
       controller.addManual('pair-me', '10.0.0.8', 9400);
 
-      await controller.pair('pair-me', '123456');
+      final pairResult = await controller.pair('pair-me', '123456');
+      expect(pairResult, isA<ZynkoSuccess<void>>());
 
       final cam = controller.cameraList.single;
       expect(connectedWithToken, 'issued-token');
@@ -586,9 +752,12 @@ void main() {
           }),
         );
         controller.addManual('identify-cam', '10.0.0.14', 9471);
-        await controller.connect('identify-cam');
+        await controller.connect('identify-cam', token: 'test-token');
 
-        expect(await controller.identifyCamera('identify-cam'), isTrue);
+        expect(
+          await controller.identifyCamera('identify-cam'),
+          isA<ZynkoSuccess<void>>(),
+        );
         expect(controller.cameraList.single.identify, isTrue);
         controller.dispose();
       },
@@ -649,8 +818,8 @@ void main() {
       );
       controller.addManual('preview-cam', '10.0.0.22', 9602);
       controller.addManual('program-cam', '10.0.0.23', 9603);
-      await controller.connect('preview-cam');
-      await controller.connect('program-cam');
+      await controller.connect('preview-cam', token: 'test-token');
+      await controller.connect('program-cam', token: 'test-token');
 
       expect(controller.setPreviewCamera('preview-cam'), isTrue);
       expect(controller.setProgramCamera('program-cam'), isTrue);
@@ -719,7 +888,7 @@ void main() {
           connectOverride: (url, token) async => BigInt.from(200),
         );
         controller.addManual('controller-cam', '10.0.0.50', 9625);
-        await controller.connect('controller-cam');
+        await controller.connect('controller-cam', token: 'test-token');
 
         controller.setControllerRights(
           controllerId: 'phone-01',
@@ -761,9 +930,9 @@ void main() {
         controller.addManual('tally-a', '10.0.0.40', 9618);
         controller.addManual('tally-b', '10.0.0.41', 9619);
         controller.addManual('tally-c', '10.0.0.42', 9620);
-        await controller.connect('tally-a');
-        await controller.connect('tally-b');
-        await controller.connect('tally-c');
+        await controller.connect('tally-a', token: 'test-token');
+        await controller.connect('tally-b', token: 'test-token');
+        await controller.connect('tally-c', token: 'test-token');
 
         controller.setPreviewCamera('tally-a');
         controller.setProgramCamera('tally-b');
@@ -821,8 +990,8 @@ void main() {
       );
       controller.addManual('cam-a', '10.0.0.24', 9604);
       controller.addManual('cam-b', '10.0.0.25', 9605);
-      await controller.connect('cam-a');
-      await controller.connect('cam-b');
+      await controller.connect('cam-a', token: 'test-token');
+      await controller.connect('cam-b', token: 'test-token');
 
       controller.setPreviewCamera('cam-a');
       controller.setProgramCamera('cam-b');
@@ -860,7 +1029,7 @@ void main() {
         );
         for (final cameraId in ['direct-input', 'preview-input', 'mix-input']) {
           controller.addManual(cameraId, '10.0.0.40', 9620);
-          await controller.connect(cameraId);
+          await controller.connect(cameraId, token: 'test-token');
         }
         controller.addManual('offline-input', '10.0.0.43', 9623);
 
@@ -915,6 +1084,10 @@ void main() {
           'sourceType': 'ndi',
           'tally': 'program',
           'online': true,
+          'audioGain': 1.0,
+          'audioMuted': false,
+          'audioDelayMs': 0,
+          'mappedCameraId': null,
         },
         {
           'cameraId': previewId,
@@ -922,6 +1095,10 @@ void main() {
           'sourceType': 'ndi',
           'tally': 'preview',
           'online': true,
+          'audioGain': 1.0,
+          'audioMuted': false,
+          'audioDelayMs': 0,
+          'mappedCameraId': null,
         },
       ]);
 
@@ -943,7 +1120,7 @@ void main() {
         connectOverride: (url, token) async => BigInt.from(104),
       );
       controller.addManual('state-cam', '10.0.0.30', 9610);
-      await controller.connect('state-cam');
+      await controller.connect('state-cam', token: 'test-token');
 
       controller.setPreviewCamera('state-cam');
       controller.setProgramCamera('state-cam');
@@ -971,9 +1148,9 @@ void main() {
         controller.addManual('mix-cam', '10.0.0.27', 9607);
         controller.addManual('old-program', '10.0.0.28', 9608);
         controller.addManual('offline-target', '10.0.0.29', 9609);
-        await controller.connect('mix-cam');
-        await controller.connect('old-program');
-        await controller.connect('offline-target');
+        await controller.connect('mix-cam', token: 'test-token');
+        await controller.connect('old-program', token: 'test-token');
+        await controller.connect('offline-target', token: 'test-token');
 
         controller.setProgramCamera('old-program');
         controller.setPreviewCamera('mix-cam');
@@ -1050,8 +1227,8 @@ void main() {
         );
         controller.addManual('preview-only', '10.0.0.28', 9608);
         controller.addManual('program-keep', '10.0.0.29', 9609);
-        await controller.connect('preview-only');
-        await controller.connect('program-keep');
+        await controller.connect('preview-only', token: 'test-token');
+        await controller.connect('program-keep', token: 'test-token');
 
         controller.setProgramCamera('program-keep');
         controller.setPreviewOnly('preview-only');
@@ -1085,8 +1262,8 @@ void main() {
         );
         controller.addManual('hotkey-a', '10.0.0.31', 9611);
         controller.addManual('hotkey-b', '10.0.0.32', 9612);
-        await controller.connect('hotkey-a');
-        await controller.connect('hotkey-b');
+        await controller.connect('hotkey-a', token: 'test-token');
+        await controller.connect('hotkey-b', token: 'test-token');
 
         expect(controller.selectCameraByHotkey(1), isTrue);
         expect(controller.programCameraId, 'hotkey-a');
@@ -1124,8 +1301,8 @@ void main() {
       );
       controller.addManual('clear-preview', '10.0.0.31', 9611);
       controller.addManual('clear-program', '10.0.0.32', 9612);
-      await controller.connect('clear-preview');
-      await controller.connect('clear-program');
+      await controller.connect('clear-preview', token: 'test-token');
+      await controller.connect('clear-program', token: 'test-token');
 
       controller.setPreviewCamera('clear-preview');
       controller.setProgramCamera('clear-program');
@@ -1177,15 +1354,51 @@ void main() {
       ),
     );
 
-    expect(find.text('Broadcast Control Hub'), findsOneWidget);
-    expect(find.textContaining('Protocol v3'), findsOneWidget);
-    expect(find.text('Cameras'), findsOneWidget);
-    expect(find.text('Discovery'), findsOneWidget);
-    expect(find.text('Profiles'), findsOneWidget);
-    expect(find.text('Switcher'), findsOneWidget);
-    expect(find.textContaining('Mode:'), findsNothing);
+    expect(find.text('Zynko'), findsOneWidget);
+    expect(_navDestination('Switcher'), findsOneWidget);
+    expect(_navDestination('Profiles'), findsOneWidget);
+    expect(_navDestination('Settings'), findsOneWidget);
     expect(
-      find.text('No cameras yet. Use Discovery to find or add a camera.'),
+      find.text('Network video is unavailable on this system.'),
+      findsOneWidget,
+    );
+
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
+  testWidgets('hub shell reports a typed saved-profile load failure', (
+    tester,
+  ) async {
+    final controller = HubController(
+      profileRepository: _FailingHubProfileRepository(),
+      protocolVersionOverride: 1,
+    );
+    await tester.pumpWidget(
+      _wrap(HubDashboard(coreStatus: 'ready', controller: controller)),
+    );
+    await tester.pump();
+
+    expect(find.text('Saved profiles could not be loaded.'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
+  });
+
+  testWidgets('hub shell reports a typed switcher-state restore failure', (
+    tester,
+  ) async {
+    final controller = HubController(
+      switcherStateRepository: _FailingHubSwitcherStateRepository(),
+      protocolVersionOverride: 1,
+    );
+    await tester.pumpWidget(
+      _wrap(HubDashboard(coreStatus: 'ready', controller: controller)),
+    );
+    await tester.pump();
+
+    expect(
+      find.text('Saved switcher state could not be fully restored.'),
       findsOneWidget,
     );
 
@@ -1201,12 +1414,15 @@ void main() {
       _wrap(HubDashboard(coreStatus: 'ready', controller: controller)),
     );
 
-    await tester.tap(find.text('Switcher'));
+    await tester.tap(_navDestination('Switcher'));
     await tester.pumpAndSettle();
 
-    expect(find.text('NDI source multiview'), findsOneWidget);
-    expect(find.text('Linux NDI SDK not staged'), findsOneWidget);
-    expect(find.text('Select an NDI source to preview.'), findsOneWidget);
+    expect(find.text('Switcher'), findsWidgets);
+    expect(
+      find.text('Network video is unavailable on this system.'),
+      findsOneWidget,
+    );
+    expect(find.text('Select an input and take it to Program'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
@@ -1225,22 +1441,13 @@ void main() {
     await tester.pumpWidget(
       _wrap(HubDashboard(coreStatus: 'ready', controller: controller)),
     );
-    await tester.tap(find.text('Switcher'));
+    await tester.tap(_navDestination('Switcher'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Test NDI Source 1'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Receive selected'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
-    );
+    await _addNdiSource(tester, 'Test NDI Source 1');
     await tester.pump(const Duration(milliseconds: 500));
-    expect(find.byType(RawImage), findsOneWidget);
-    expect(find.text('Connected'), findsOneWidget);
+    expect(find.byType(RawImage), findsWidgets);
+    expect(_hubRustApi.activeReceivers.length, 1);
 
-    await tester.tap(find.text('Stop'));
-    await tester.pump();
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
     _hubRustApi.ndiAvailable = false;
@@ -1259,48 +1466,35 @@ void main() {
     await tester.pumpWidget(
       _wrap(HubDashboard(coreStatus: 'ready', controller: controller)),
     );
-    await tester.tap(find.text('Switcher'));
+    await tester.tap(_navDestination('Switcher'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Test NDI Source 1'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Receive selected'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
-    );
+    await _addNdiSource(tester, 'Test NDI Source 1');
     await tester.pump(const Duration(milliseconds: 100));
 
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Select input'));
-    await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, 'Start 1080p30 NDI'));
+    await tester.tap(find.byTooltip('Start Program output'));
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(_hubRustApi.programOutputActive, isTrue);
-    expect(_hubRustApi.programOutputName, 'Zynko Hub Program');
+    expect(_hubRustApi.programOutputName, io.Platform.localHostname);
     expect(_hubRustApi.programFramesSent, greaterThan(0));
-    expect(find.textContaining('NDI: Zynko Hub Program'), findsOneWidget);
+    expect(find.byTooltip('Stop Program output'), findsOneWidget);
 
-    await tester.tap(find.text('Cameras').last);
+    await tester.tap(_navDestination('Profiles'));
     await tester.pump();
     expect(_hubRustApi.programOutputActive, isTrue);
-    await tester.tap(find.text('Switcher').last);
+    await tester.tap(_navDestination('Switcher'));
     await tester.pump();
 
-    await tester.tap(find.widgetWithText(ChoiceChip, 'Preview'));
-    await tester.pump();
-    await tester.tap(find.text('Test NDI Source 2'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Receive selected'));
-    await tester.pump();
+    controller.setSwitcherMode('preview');
+    await _addNdiSource(tester, 'Test NDI Source 2');
     await tester.pump(const Duration(milliseconds: 100));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    expect(
+      controller.mixToProgram(
+        previewCamera: HubController.ndiInputId('Test NDI Source 2'),
+        durationMs: 200,
+      ),
+      isTrue,
     );
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Select input'));
-    await tester.pump();
-    await tester.tap(find.widgetWithText(OutlinedButton, 'MIX'));
     await tester.pump(const Duration(milliseconds: 50));
     expect(_hubRustApi.programTransitionFramesSent, greaterThan(0));
 
@@ -1312,7 +1506,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 40));
     expect(_hubRustApi.highestFadeBlackAmount, greaterThan(0));
 
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Stop output'));
+    await tester.tap(find.byTooltip('Stop Program output'));
     await tester.pump();
     expect(_hubRustApi.programOutputActive, isFalse);
 
@@ -1336,16 +1530,9 @@ void main() {
     await tester.pumpWidget(
       _wrap(HubDashboard(coreStatus: 'ready', controller: controller)),
     );
-    await tester.tap(find.text('Switcher'));
+    await tester.tap(_navDestination('Switcher'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Test NDI Source 1'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Receive selected'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-    await tester.runAsync(
-      () => Future<void>.delayed(const Duration(milliseconds: 100)),
-    );
+    await _addNdiSource(tester, 'Test NDI Source 1');
     await tester.pump(const Duration(milliseconds: 100));
 
     expect(find.text('NO SIGNAL'), findsOneWidget);
@@ -1363,45 +1550,33 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     SharedPreferences.setMockInitialValues({});
-    final controller = HubController(
-      protocolVersionOverride: 1,
-      connectOverride: (url, token) async => BigInt.from(502),
-    );
-    for (final cameraId in ['tile-direct', 'tile-preview']) {
-      controller.addManual(cameraId, '10.0.0.60', 9630);
-      await controller.connect(cameraId);
-    }
+    _hubRustApi.ndiAvailable = true;
+    final controller = HubController(protocolVersionOverride: 1);
     await tester.pumpWidget(
       _wrap(HubDashboard(coreStatus: 'ready', controller: controller)),
     );
     await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.text('tile-direct').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('tile-direct').last);
-    await tester.pump();
-    expect(controller.programCameraId, 'tile-direct');
-    expect(controller.previewCameraId, isNull);
-
+    await _addNdiSource(tester, 'Test NDI Source 1');
+    final firstId = HubController.ndiInputId('Test NDI Source 1');
+    expect(controller.programCameraId, firstId);
     controller.setSwitcherMode('preview');
     await tester.pump();
-    await tester.ensureVisible(find.text('tile-preview').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('tile-preview').last);
-    await tester.pump();
-    expect(controller.programCameraId, 'tile-direct');
-    expect(controller.previewCameraId, 'tile-preview');
+    await _addNdiSource(tester, 'Test NDI Source 2');
+    final secondId = HubController.ndiInputId('Test NDI Source 2');
+    expect(controller.programCameraId, firstId);
+    expect(controller.previewCameraId, secondId);
 
     expect(
-      controller.mixToProgram(previewCamera: 'tile-preview', durationMs: 200),
+      controller.mixToProgram(previewCamera: secondId, durationMs: 200),
       isTrue,
     );
-    await tester.pump();
-    expect(find.text('Mix tile-direct → tile-preview'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsWidgets);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(controller.programCameraId, secondId);
 
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
+    _hubRustApi.activeReceivers.clear();
+    _hubRustApi.ndiAvailable = false;
   });
 
   testWidgets('switcher registers five simultaneous NDI inputs', (
@@ -1417,31 +1592,33 @@ void main() {
     await tester.pumpWidget(
       _wrap(HubDashboard(coreStatus: 'ready', controller: controller)),
     );
-    await tester.tap(find.text('Switcher'));
+    await tester.tap(_navDestination('Switcher'));
     await tester.pumpAndSettle();
 
     for (var index = 1; index <= 5; index++) {
-      await tester.ensureVisible(find.text('Test NDI Source $index'));
-      await tester.tap(find.text('Test NDI Source $index'));
-      await tester.pump();
-      await tester.tap(find.text('Receive selected'));
-      await tester.pump();
-      await tester.pump();
+      await _addNdiSource(tester, 'Test NDI Source $index');
     }
     expect(_hubRustApi.activeReceivers.length, 5);
-    expect(find.text('Active inputs: 5/5'), findsOneWidget);
+    expect(find.text('5 inputs'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Test NDI Source 6'));
-    await tester.tap(find.text('Test NDI Source 6'));
-    await tester.pump();
-    expect(
-      tester
-          .widget<FilledButton>(
-            find.widgetWithText(FilledButton, 'Receive selected'),
-          )
-          .onPressed,
-      isNull,
+    await tester.tap(find.text('Add input'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 120)),
     );
+    await tester.pumpAndSettle();
+    final sixthTile = find.ancestor(
+      of: find.text('Test NDI Source 6'),
+      matching: find.byType(ListTile),
+    );
+    await tester.tap(
+      find.descendant(
+        of: sixthTile,
+        matching: find.widgetWithText(FilledButton, 'Add'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(_hubRustApi.activeReceivers.length, 5);
 
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
@@ -1457,7 +1634,11 @@ void main() {
       await tester.pumpWidget(
         _wrap(HubDashboard(coreStatus: 'ready', controller: controller)),
       );
-      await tester.tap(find.byTooltip('Configure hotkeys'));
+      await tester.tap(_navDestination('Settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('Export support bundle'), findsOneWidget);
+      await tester.ensureVisible(find.text('Switcher shortcuts'));
+      await tester.tap(find.text('Switcher shortcuts'));
       await tester.pumpAndSettle();
       await tester.drag(find.byType(ListView), const Offset(0, -1200));
       await tester.pumpAndSettle();
@@ -1472,8 +1653,6 @@ void main() {
       final persisted =
           jsonDecode(prefs.getString('hub_switcher_hotkeys')!) as Map;
       expect(persisted['cut'], 'ctrl+k');
-      expect(find.textContaining('Ctrl+K CUT'), findsOneWidget);
-
       await tester.pumpWidget(const SizedBox());
       controller.dispose();
       final nextController = HubController(protocolVersionOverride: 1);
@@ -1481,7 +1660,6 @@ void main() {
         _wrap(HubDashboard(coreStatus: 'ready', controller: nextController)),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining('Ctrl+K CUT'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       nextController.dispose();
     },
@@ -1491,7 +1669,10 @@ void main() {
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
-    final controller = HubController(protocolVersionOverride: 1);
+    final controller = HubController(
+      protocolVersionOverride: 1,
+      connectOverride: (url, token) async => BigInt.from(55),
+    );
     controller.addManual('profile-cam', '10.0.0.11', 9500);
     controller.setCameraState('profile-cam', {
       'iso': 800,
@@ -1506,7 +1687,7 @@ void main() {
     await tester.pumpWidget(
       _wrap(HubDashboard(coreStatus: 'ready', controller: controller)),
     );
-    await tester.tap(find.text('Profiles'));
+    await tester.tap(_navDestination('Profiles'));
     await tester.pumpAndSettle();
 
     expect(find.text('Studio warm'), findsOneWidget);
@@ -1528,17 +1709,22 @@ void main() {
   testWidgets('selected camera panel renders only supported camera controls', (
     tester,
   ) async {
-    final controller = HubController(protocolVersionOverride: 1);
+    final controller = HubController(
+      protocolVersionOverride: 1,
+      connectOverride: (url, token) async => BigInt.from(56),
+    );
     controller.addManual('identify-cam', '10.0.0.13', 9501);
+    await controller.connect('identify-cam', token: 'test-token');
     controller.setCameraState('identify-cam', {
-      'exposure_mode': 'auto',
-      'wb_mode': 'auto',
-      'focus_mode': 'auto',
-      'iso': 800.0,
-      'shutter_us': 25000.0,
-      'wb_kelvin': 5600.0,
-      'zoom': 1.0,
-      'lens': 'wide',
+      'exposure_mode': 123,
+      'wb_mode': '/private/mode',
+      'focus_mode': false,
+      'iso': 'bad-iso',
+      'shutter_us': null,
+      'wb_kelvin': '/private/wb',
+      'zoom': false,
+      'ev': 'bad-ev',
+      'lens': 'stale-lens',
       'exposure_locked': false,
       'focus_locked': false,
       'wb_locked': false,
@@ -1552,8 +1738,14 @@ void main() {
           'facing': 'back',
           'zoom': [1.0, 5.0],
         },
+        {'id': 'wide', 'facing': 'front'},
+        {
+          'id': 'ultra',
+          'facing': 'back',
+          'zoom': [1.0, 2.0],
+        },
       ],
-      'iso': [50.0, 3200.0],
+      'iso': ['bad-minimum', 3200.0],
       'shutter_us': [100.0, 1000000.0],
       'ev': [-3.0, 3.0, 0.33],
       'wb_kelvin': [2500.0, 10000.0],
@@ -1562,7 +1754,12 @@ void main() {
         {
           'w': 1920,
           'h': 1080,
-          'fps': [24.0, 30.0],
+          'fps': [24.0, 'bad-rate', 30.0, 30.0],
+        },
+        {
+          'w': 1920,
+          'h': 1080,
+          'fps': [30.0],
         },
       ],
       'outputs': {'ndi': true, 'ndi_hx': false, 'usb_video': true},
@@ -1576,9 +1773,7 @@ void main() {
     await tester.pumpWidget(
       _wrap(HubDashboard(coreStatus: 'ready', controller: controller)),
     );
-    await tester.ensureVisible(find.text('Manual camera').first);
-    await tester.tap(find.text('Manual camera').first);
-    await tester.pumpAndSettle();
+    await _openCameraSettings(tester);
 
     expect(find.text('Selected camera: Manual camera'), findsOneWidget);
     expect(find.text('Manual exposure'), findsOneWidget);
@@ -1588,6 +1783,8 @@ void main() {
     expect(find.text('USB video'), findsOneWidget);
     expect(find.text('Refresh telemetry'), findsOneWidget);
     expect(find.text('Capabilities:'), findsOneWidget);
+    expect(find.text('Resolution / frame rate'), findsOneWidget);
+    expect(find.text('Lens'), findsOneWidget);
     expect(find.text('Exposure'), findsOneWidget);
     expect(find.widgetWithText(OutlinedButton, 'Identify'), findsWidgets);
 
@@ -1603,14 +1800,12 @@ void main() {
       connectOverride: (url, token) async => BigInt.from(55),
     );
     controller.addManual('bus-camera', '10.0.0.18', 9505);
-    await controller.connect('bus-camera');
+    await controller.connect('bus-camera', token: 'test-token');
 
     await tester.pumpWidget(
       _wrap(HubDashboard(coreStatus: 'ready', controller: controller)),
     );
-    await tester.ensureVisible(find.text('Manual camera').first);
-    await tester.tap(find.text('Manual camera').first);
-    await tester.pumpAndSettle();
+    await _openCameraSettings(tester);
 
     expect(find.text('Set preview'), findsWidgets);
     expect(find.text('Set program'), findsWidgets);
@@ -1645,6 +1840,7 @@ void main() {
   ) async {
     var batteryPercent = 9;
     var thermal = 'critical';
+    var failCapabilitiesRefresh = false;
     final healthRequests = <String>[];
     final controller = HubController(
       protocolVersionOverride: 1,
@@ -1652,6 +1848,9 @@ void main() {
       eventStreamOverride: (_) => const Stream<HubEvent>.empty(),
       cameraRequestOverride: (handle, name, payload) async {
         healthRequests.add(name);
+        if (name == 'caps.get' && failCapabilitiesRefresh) {
+          throw StateError('private transport detail');
+        }
         final value = switch (name) {
           'state.get' => {
             'lens': 'wide',
@@ -1707,15 +1906,12 @@ void main() {
       },
     );
     controller.addManual('alert-cam', '10.0.0.17', 9504);
-    await controller.connect('alert-cam');
+    await controller.connect('alert-cam', token: 'test-token');
 
     await tester.pumpWidget(
       _wrap(HubDashboard(coreStatus: 'ready', controller: controller)),
     );
-    final cameraText = find.text('Manual camera').first;
-    await tester.ensureVisible(cameraText);
-    await tester.tap(cameraText);
-    await tester.pumpAndSettle();
+    await _openCameraSettings(tester);
 
     expect(find.textContaining('Health: Thermal critical'), findsOneWidget);
     await tester.ensureVisible(find.text('Refresh telemetry'));
@@ -1727,9 +1923,20 @@ void main() {
     thermal = 'nominal';
     await tester.tap(find.text('Refresh telemetry'));
     await tester.pumpAndSettle();
-    expect(controller.cameraList.single.warning, isNull);
-    expect(controller.cameraList.single.thermal, 'normal');
-    expect(find.textContaining('Health: Healthy'), findsOneWidget);
+    final recovered = controller.cameraList.firstWhere(
+      (camera) => camera.cameraId == 'alert-cam',
+    );
+    expect(recovered.warning, isNull);
+    expect(recovered.thermal, 'normal');
+
+    failCapabilitiesRefresh = true;
+    await tester.tap(find.text('Refresh telemetry'));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Camera capabilities could not be refreshed.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('private transport detail'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
@@ -1792,8 +1999,8 @@ void main() {
     );
     controller.addManual('program-cam', '10.0.0.15', 9502);
     controller.addManual('safe-cam', '10.0.0.16', 9503);
-    await controller.connect('program-cam');
-    await controller.connect('safe-cam');
+    await controller.connect('program-cam', token: 'test-token');
+    await controller.connect('safe-cam', token: 'test-token');
     controller.setCameraState('program-cam', {
       'iso': 100,
       'exposure_mode': 'auto',
@@ -1820,13 +2027,13 @@ void main() {
     await tester.pumpWidget(
       _wrap(HubDashboard(coreStatus: 'ready', controller: controller)),
     );
-    await tester.tap(find.text('Profiles'));
+    await tester.tap(_navDestination('Profiles'));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Apply to all').last);
     await tester.pumpAndSettle();
 
-    expect(find.text('Apply profile to all?'), findsOneWidget);
+    expect(find.text('Apply profile to selected cameras?'), findsOneWidget);
     await tester.tap(find.text('Apply non-program only'));
     await tester.pumpAndSettle();
 
@@ -1862,22 +2069,25 @@ void main() {
       _wrap(HubDashboard(coreStatus: 'ready', controller: controller)),
     );
 
-    await tester.tap(find.text('Discovery'));
+    await tester.tap(_navDestination('Switcher'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Add input'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Camera connection'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enter connection address'));
     await tester.pumpAndSettle();
 
+    await tester.enterText(_fieldWithLabel('Camera ID (optional)'), 'manual-9');
     await tester.enterText(
-      find.widgetWithText(TextField, 'Camera ID'),
-      'manual-9',
-    );
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Host or zynko:cam QR payload'),
+      _fieldWithLabel('IP address or camera QR text'),
       '10.1.2.3',
     );
-    await tester.enterText(find.widgetWithText(TextField, 'Port'), '9400');
-    await tester.tap(find.text('Add manual'));
+    await tester.enterText(_fieldWithLabel('Port'), '9400');
+    await tester.tap(find.text('Add').last);
     await tester.pumpAndSettle();
 
-    expect(find.text('10.1.2.3:9400 • manual • paired: false'), findsOneWidget);
+    expect(find.text('10.1.2.3:9400'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox());
     controller.dispose();
@@ -1888,50 +2098,54 @@ void main() {
   ) async {
     final controller = HubController(
       protocolVersionOverride: 1,
-      pairOverride: (url, hubId, pin) async =>
-          PairingResult(token: 'paired-token', fingerprint: 'b' * 64),
+      hubId: 'hub-test',
+      credentialStore: MemoryHubCredentialStore(),
+      pairOverride: (url, hubId, pin) async {
+        expect(pin, '123456');
+        return PairingResult(token: 'paired-token', fingerprint: 'b' * 64);
+      },
       connectOverride: (url, token) async => BigInt.from(99),
     );
+    controller.addManual('pair-1', '10.2.3.4', 9401);
     await tester.pumpWidget(
       _wrap(HubDashboard(coreStatus: 'ready', controller: controller)),
     );
 
-    await tester.tap(find.text('Discovery'));
+    await tester.tap(_navDestination('Switcher'));
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Camera ID'),
-      'pair-1',
+    await tester.tap(find.text('Add input'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Camera connection'));
+    await tester.pumpAndSettle();
+    expect(find.text('10.2.3.4:9401'), findsOneWidget);
+    final cameraRow = find.ancestor(
+      of: find.text('10.2.3.4:9401'),
+      matching: find.byType(Row),
     );
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Host or zynko:cam QR payload'),
-      '10.2.3.4',
-    );
-    await tester.enterText(find.widgetWithText(TextField, 'Port'), '9401');
-    await tester.tap(find.text('Add manual'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Cameras'));
-    await tester.pumpAndSettle();
-
-    await tester.ensureVisible(find.widgetWithText(ElevatedButton, 'Pair'));
-    await tester.tap(find.widgetWithText(ElevatedButton, 'Pair'));
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(find.widgetWithText(TextField, 'Six-digit PIN'));
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Six-digit PIN'),
-      '123456',
-    );
-    await tester.tap(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.text('Pair'),
+    final pinField = find.descendant(
+      of: cameraRow.first,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField && widget.decoration?.hintText == '6-digit PIN',
       ),
     );
+    expect(pinField, findsOneWidget);
+    await tester.enterText(pinField, '123456');
+    await tester.ensureVisible(pinField);
+    final pairButton = find.descendant(
+      of: cameraRow.first,
+      matching: find.widgetWithText(FilledButton, 'Pair'),
+    );
+    await tester.ensureVisible(pairButton);
+    await tester.tap(pairButton);
     await tester.pumpAndSettle();
 
-    expect(find.text('Disconnect'), findsOneWidget);
-    expect(find.text('Unpair'), findsOneWidget);
-    expect(controller.cameraList.single.paired, isTrue);
-    expect(controller.cameraList.single.linkHandle, BigInt.from(99));
+    final pairedCamera = controller.cameraList.singleWhere(
+      (camera) => camera.cameraId == 'pair-1',
+    );
+    expect(pairedCamera.paired, isTrue);
+    expect(find.text('CONNECTED'), findsOneWidget);
+    expect(pairedCamera.linkHandle, BigInt.from(99));
 
     await tester.pumpWidget(const SizedBox());
     controller.dispose();

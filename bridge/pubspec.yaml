@@ -45,6 +45,8 @@ flutter:
         pluginClass: ZynkoCorePlugin
       ios:
         pluginClass: ZynkoCorePlugin
+      linux:
+        ffiPlugin: true
       macos:
         pluginClass: ZynkoCorePlugin
       windows:

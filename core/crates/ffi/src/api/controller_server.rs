@@ -5,6 +5,7 @@ use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
+use crate::api::token_store::{load_token_ledger, persist_token_ledger, token_ledger_path};
 use crate::frb_generated::StreamSink;
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -29,30 +30,51 @@ pub struct ControllerServerInfo {
 struct ControllerTokenLedger {
     ledger: TokenLedger,
     principals: HashMap<String, String>,
+    path: PathBuf,
 }
 
 impl ControllerTokenLedger {
-    fn new() -> Self {
-        Self {
-            ledger: TokenLedger::new(),
+    fn load(path: PathBuf) -> Result<Self, String> {
+        let ledger = load_token_ledger(&path)?;
+        Ok(Self {
+            ledger,
             principals: HashMap::new(),
-        }
+            path,
+        })
     }
 
-    fn issue(&mut self) -> String {
+    fn issue(&mut self) -> Result<String, String> {
         let token = self.ledger.issue();
+        if let Err(error) = persist_token_ledger(&self.path, &self.ledger) {
+            self.ledger.revoke(&token);
+            return Err(error);
+        }
         let controller_id = format!("controller-{}", &token[..8]);
         self.principals.insert(token.clone(), controller_id);
-        token
+        Ok(token)
     }
 
     fn principal(&self, token: &str) -> Option<&str> {
         self.principals.get(token).map(String::as_str)
     }
 
-    fn revoke(&mut self, token: &str) {
-        self.ledger.revoke(token);
+    fn revoke(&mut self, token: &str) -> Result<(), String> {
+        let mut candidate = self.ledger.clone();
+        candidate.revoke(token);
+        persist_token_ledger(&self.path, &candidate)?;
+        self.ledger = candidate;
         self.principals.remove(token);
+        Ok(())
+    }
+
+    fn validate_and_register(&mut self, token: &str) -> bool {
+        if !self.ledger.is_valid(token) {
+            return false;
+        }
+        self.principals
+            .entry(token.to_string())
+            .or_insert_with(|| format!("controller-{}", &token[..8]));
+        true
     }
 }
 
@@ -62,7 +84,7 @@ impl TokenValidator for ControllerTokenValidator {
     fn validate(&self, token: &str) -> bool {
         self.0
             .lock()
-            .map(|tokens| tokens.ledger.is_valid(token))
+            .map(|mut tokens| tokens.validate_and_register(token))
             .unwrap_or(false)
     }
 }
@@ -80,23 +102,23 @@ impl PairingService for HubControllerPairing {
         CameraPairing::with_lock(self.pin.clone(), self.hub_id.clone(), self.lock.clone())
     }
 
-    fn issue_secrets(&self) -> PairingSecrets {
+    fn issue_secrets(&self) -> Result<PairingSecrets, String> {
         let token = self
             .tokens
             .lock()
             .expect("controller token ledger lock")
-            .issue();
-        PairingSecrets {
+            .issue()?;
+        Ok(PairingSecrets {
             token,
             fingerprint: self.fingerprint.clone(),
-        }
+        })
     }
 
-    fn revoke_token(&self, token: &str) {
+    fn revoke_token(&self, token: &str) -> Result<(), String> {
         self.tokens
             .lock()
             .expect("controller token ledger lock")
-            .revoke(token);
+            .revoke(token)
     }
 }
 
@@ -273,7 +295,8 @@ impl CameraService for HubControllerService {
                 self.tokens
                     .lock()
                     .map_err(|_| ProtocolError::new(ErrorCode::BadState))?
-                    .revoke(token);
+                    .revoke(token)
+                    .map_err(|_| ProtocolError::new(ErrorCode::BadState))?;
                 self.set_thumbnail_subscription(&controller_id, false);
                 if release_rights {
                     let _ = self.forward(&controller_id, "controller.rights.release", Value::Null);
@@ -476,7 +499,8 @@ pub async fn start_controller_server(
     let pin = Pin::generate();
     let identity = stable_hub_identity(&hub_id)?;
     let tls = zynko_server::tls::server_config(&identity).map_err(|error| error.to_string())?;
-    let tokens = Arc::new(Mutex::new(ControllerTokenLedger::new()));
+    let token_path = token_ledger_path("controller", &hub_id)?;
+    let tokens = Arc::new(Mutex::new(ControllerTokenLedger::load(token_path)?));
     let (commands, command_receiver) = mpsc::channel(128);
     let (events, _) = EventBus::new();
     let service = Arc::new(HubControllerService {
@@ -621,5 +645,36 @@ fn local_ipv4() -> Result<Ipv4Addr, String> {
     match socket.local_addr().map_err(|error| error.to_string())?.ip() {
         IpAddr::V4(address) if !address.is_loopback() => Ok(address),
         _ => Err("no non-loopback IPv4 interface is available".to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn controller_ledger_restores_tokens_and_persists_revocation() {
+        let directory = std::env::temp_dir().join(format!(
+            "zynko-controller-ledger-test-{}-{}",
+            std::process::id(),
+            fingerprint(format!("{:?}", std::thread::current().id()).as_bytes())
+        ));
+        let path = directory.join("ledger.json");
+        let _ = fs::remove_dir_all(&directory);
+
+        let mut first = ControllerTokenLedger::load(path.clone()).unwrap();
+        let token = first.issue().unwrap();
+        let expected_id = format!("controller-{}", &token[..8]);
+        drop(first);
+
+        let mut restored = ControllerTokenLedger::load(path.clone()).unwrap();
+        assert!(restored.validate_and_register(&token));
+        assert_eq!(restored.principal(&token), Some(expected_id.as_str()));
+        restored.revoke(&token).unwrap();
+        drop(restored);
+
+        let mut after_revoke = ControllerTokenLedger::load(path.clone()).unwrap();
+        assert!(!after_revoke.validate_and_register(&token));
+        fs::remove_dir_all(directory).unwrap();
     }
 }

@@ -8,6 +8,11 @@ pub fn protocol_version() -> u16 {
     zynko_proto::PROTOCOL_VERSION
 }
 
+#[flutter_rust_bridge::frb(sync)]
+pub fn configure_storage_root(path: String) -> Result<(), String> {
+    super::token_store::configure_storage_root(path)
+}
+
 #[flutter_rust_bridge::frb(init)]
 pub fn init_app() {
     // Default utilities - feel free to customize
