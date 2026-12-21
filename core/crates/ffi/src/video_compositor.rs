@@ -117,6 +117,66 @@ pub fn fade_bgra_to_black(source: &NdiVideoFrame, amount: f32) -> Result<NdiVide
     })
 }
 
+/// Cuts the window `(x, y, w, h)` out of `source` and scales it to exactly
+/// `output_width` x `output_height` with bilinear filtering. This is the
+/// virtual PTZ step for auto tracking: the tracker picks the window, this
+/// draws it. The window is clamped to the source.
+pub fn crop_and_scale_bgra(
+    source: &NdiVideoFrame,
+    x: u32,
+    y: u32,
+    w: u32,
+    h: u32,
+    output_width: u32,
+    output_height: u32,
+) -> Result<NdiVideoFrame, String> {
+    validate_frame(source)?;
+    let output_len = checked_frame_len(output_width, output_height)?;
+    let x = x.min(source.width - 1);
+    let y = y.min(source.height - 1);
+    let w = w.clamp(1, source.width - x);
+    let h = h.clamp(1, source.height - y);
+    let stride = source.width as usize * 4;
+    let mut data = vec![0_u8; output_len];
+    let sx = w as f32 / output_width as f32;
+    let sy = h as f32 / output_height as f32;
+    let max_x = (x + w - 1) as f32;
+    let max_y = (y + h - 1) as f32;
+    for oy in 0..output_height {
+        let fy = (y as f32 + (oy as f32 + 0.5) * sy - 0.5).clamp(y as f32, max_y);
+        let y0 = fy.floor() as usize;
+        let y1 = (y0 + 1).min(max_y as usize);
+        let ty = fy - y0 as f32;
+        let row0 = y0 * stride;
+        let row1 = y1 * stride;
+        let out_row = oy as usize * output_width as usize * 4;
+        for ox in 0..output_width {
+            let fx = (x as f32 + (ox as f32 + 0.5) * sx - 0.5).clamp(x as f32, max_x);
+            let x0 = fx.floor() as usize;
+            let x1 = (x0 + 1).min(max_x as usize);
+            let tx = fx - x0 as f32;
+            let out = out_row + ox as usize * 4;
+            for c in 0..4 {
+                let p00 = f32::from(source.data[row0 + x0 * 4 + c]);
+                let p10 = f32::from(source.data[row0 + x1 * 4 + c]);
+                let p01 = f32::from(source.data[row1 + x0 * 4 + c]);
+                let p11 = f32::from(source.data[row1 + x1 * 4 + c]);
+                let top = p00 + (p10 - p00) * tx;
+                let bottom = p01 + (p11 - p01) * tx;
+                data[out + c] = (top + (bottom - top) * ty).round().clamp(0.0, 255.0) as u8;
+            }
+        }
+    }
+    Ok(NdiVideoFrame {
+        width: output_width,
+        height: output_height,
+        frame_rate_n: source.frame_rate_n,
+        frame_rate_d: source.frame_rate_d,
+        frame_number: source.frame_number,
+        data,
+    })
+}
+
 fn validate_frame(frame: &NdiVideoFrame) -> Result<(), String> {
     let expected = checked_frame_len(frame.width, frame.height)?;
     if frame.data.len() != expected {
@@ -140,7 +200,7 @@ fn checked_frame_len(width: u32, height: u32) -> Result<usize, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{dissolve_bgra, fade_bgra_to_black, scale_bgra_to_fit};
+    use super::{crop_and_scale_bgra, dissolve_bgra, fade_bgra_to_black, scale_bgra_to_fit};
     use crate::api::ndi::NdiVideoFrame;
 
     fn frame(width: u32, height: u32, pixels: Vec<u8>) -> NdiVideoFrame {
@@ -211,5 +271,44 @@ mod tests {
             fade_bgra_to_black(&source, 0.5).unwrap().data,
             vec![50, 75, 100, 192]
         );
+    }
+
+    #[test]
+    fn crop_and_scale_cuts_the_tracked_window() {
+        // 4x2 source: left half dark, right half bright.
+        let mut pixels = Vec::new();
+        for _y in 0..2 {
+            for x in 0..4 {
+                let v = if x < 2 { 10 } else { 200 };
+                pixels.extend_from_slice(&[v, v, v, 255]);
+            }
+        }
+        let source = frame(4, 2, pixels);
+        let right = crop_and_scale_bgra(&source, 2, 0, 2, 2, 4, 4).unwrap();
+        assert_eq!((right.width, right.height), (4, 4));
+        assert!(
+            right
+                .data
+                .chunks_exact(4)
+                .all(|p| p == [200, 200, 200, 255])
+        );
+        assert_eq!(right.frame_number, 9);
+
+        // A window past the edge is clamped, not a panic.
+        let clamped = crop_and_scale_bgra(&source, 3, 1, 10, 10, 2, 2).unwrap();
+        assert!(
+            clamped
+                .data
+                .chunks_exact(4)
+                .all(|p| p == [200, 200, 200, 255])
+        );
+    }
+
+    #[test]
+    fn crop_and_scale_rejects_bad_frames() {
+        let bad = frame(2, 2, vec![0; 4]);
+        assert!(crop_and_scale_bgra(&bad, 0, 0, 1, 1, 2, 2).is_err());
+        let ok = frame(1, 1, vec![1, 2, 3, 255]);
+        assert!(crop_and_scale_bgra(&ok, 0, 0, 1, 1, 0, 2).is_err());
     }
 }

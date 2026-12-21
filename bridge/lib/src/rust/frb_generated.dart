@@ -14,6 +14,7 @@ import 'api/ndi.dart';
 import 'api/pairing.dart';
 import 'api/simple.dart';
 import 'api/state.dart';
+import 'api/tracking.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -79,7 +80,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1218746186;
+  int get rustContentHash => -887965767;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -112,6 +113,47 @@ abstract class RustLibApi extends BaseApi {
 
   Future<(HubPairingSession, PairingHello)>
   crateApiPairingHubPairingSessionStart({required String hubId});
+
+  void crateApiTrackingAutoTrackDisable({required BigInt inputHandle});
+
+  void crateApiTrackingAutoTrackEnable({
+    required BigInt inputHandle,
+    required AutoTrackSettings settings,
+  });
+
+  bool crateApiTrackingAutoTrackIsEnabled({required BigInt inputHandle});
+
+  void crateApiTrackingAutoTrackReset({required BigInt inputHandle});
+
+  void crateApiTrackingAutoTrackSetLabel({
+    required BigInt inputHandle,
+    required BigInt personId,
+    required String label,
+  });
+
+  void crateApiTrackingAutoTrackSetMode({
+    required BigInt inputHandle,
+    required AutoTrackMode mode,
+    BigInt? personId,
+  });
+
+  void crateApiTrackingAutoTrackSetShot({
+    required BigInt inputHandle,
+    required AutoTrackShot shot,
+  });
+
+  Future<AutoTrackSettings> crateApiTrackingAutoTrackSettingsDefault();
+
+  AutoTrackStatus? crateApiTrackingAutoTrackStatus({
+    required BigInt inputHandle,
+  });
+
+  AutoTrackStatus crateApiTrackingAutoTrackSubmitDetections({
+    required BigInt inputHandle,
+    required List<AutoTrackDetection> detections,
+    required int frameWidth,
+    double? detectionDelayMs,
+  });
 
   Future<int> crateApiControllerServerBroadcastControllerThumbnail({
     required String inputId,
@@ -523,6 +565,305 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  void crateApiTrackingAutoTrackDisable({required BigInt inputHandle}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_64(inputHandle, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTrackingAutoTrackDisableConstMeta,
+        argValues: [inputHandle],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingAutoTrackDisableConstMeta =>
+      const TaskConstMeta(
+        debugName: "auto_track_disable",
+        argNames: ["inputHandle"],
+      );
+
+  @override
+  void crateApiTrackingAutoTrackEnable({
+    required BigInt inputHandle,
+    required AutoTrackSettings settings,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_64(inputHandle, serializer);
+          sse_encode_box_autoadd_auto_track_settings(settings, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTrackingAutoTrackEnableConstMeta,
+        argValues: [inputHandle, settings],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingAutoTrackEnableConstMeta =>
+      const TaskConstMeta(
+        debugName: "auto_track_enable",
+        argNames: ["inputHandle", "settings"],
+      );
+
+  @override
+  bool crateApiTrackingAutoTrackIsEnabled({required BigInt inputHandle}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_64(inputHandle, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTrackingAutoTrackIsEnabledConstMeta,
+        argValues: [inputHandle],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingAutoTrackIsEnabledConstMeta =>
+      const TaskConstMeta(
+        debugName: "auto_track_is_enabled",
+        argNames: ["inputHandle"],
+      );
+
+  @override
+  void crateApiTrackingAutoTrackReset({required BigInt inputHandle}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_64(inputHandle, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTrackingAutoTrackResetConstMeta,
+        argValues: [inputHandle],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingAutoTrackResetConstMeta =>
+      const TaskConstMeta(
+        debugName: "auto_track_reset",
+        argNames: ["inputHandle"],
+      );
+
+  @override
+  void crateApiTrackingAutoTrackSetLabel({
+    required BigInt inputHandle,
+    required BigInt personId,
+    required String label,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_64(inputHandle, serializer);
+          sse_encode_u_64(personId, serializer);
+          sse_encode_String(label, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTrackingAutoTrackSetLabelConstMeta,
+        argValues: [inputHandle, personId, label],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingAutoTrackSetLabelConstMeta =>
+      const TaskConstMeta(
+        debugName: "auto_track_set_label",
+        argNames: ["inputHandle", "personId", "label"],
+      );
+
+  @override
+  void crateApiTrackingAutoTrackSetMode({
+    required BigInt inputHandle,
+    required AutoTrackMode mode,
+    BigInt? personId,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_64(inputHandle, serializer);
+          sse_encode_auto_track_mode(mode, serializer);
+          sse_encode_opt_box_autoadd_u_64(personId, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTrackingAutoTrackSetModeConstMeta,
+        argValues: [inputHandle, mode, personId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingAutoTrackSetModeConstMeta =>
+      const TaskConstMeta(
+        debugName: "auto_track_set_mode",
+        argNames: ["inputHandle", "mode", "personId"],
+      );
+
+  @override
+  void crateApiTrackingAutoTrackSetShot({
+    required BigInt inputHandle,
+    required AutoTrackShot shot,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_64(inputHandle, serializer);
+          sse_encode_auto_track_shot(shot, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTrackingAutoTrackSetShotConstMeta,
+        argValues: [inputHandle, shot],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingAutoTrackSetShotConstMeta =>
+      const TaskConstMeta(
+        debugName: "auto_track_set_shot",
+        argNames: ["inputHandle", "shot"],
+      );
+
+  @override
+  Future<AutoTrackSettings> crateApiTrackingAutoTrackSettingsDefault() {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 12,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_auto_track_settings,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTrackingAutoTrackSettingsDefaultConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingAutoTrackSettingsDefaultConstMeta =>
+      const TaskConstMeta(
+        debugName: "auto_track_settings_default",
+        argNames: [],
+      );
+
+  @override
+  AutoTrackStatus? crateApiTrackingAutoTrackStatus({
+    required BigInt inputHandle,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_64(inputHandle, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_auto_track_status,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiTrackingAutoTrackStatusConstMeta,
+        argValues: [inputHandle],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingAutoTrackStatusConstMeta =>
+      const TaskConstMeta(
+        debugName: "auto_track_status",
+        argNames: ["inputHandle"],
+      );
+
+  @override
+  AutoTrackStatus crateApiTrackingAutoTrackSubmitDetections({
+    required BigInt inputHandle,
+    required List<AutoTrackDetection> detections,
+    required int frameWidth,
+    double? detectionDelayMs,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_64(inputHandle, serializer);
+          sse_encode_list_auto_track_detection(detections, serializer);
+          sse_encode_u_32(frameWidth, serializer);
+          sse_encode_opt_box_autoadd_f_32(detectionDelayMs, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_auto_track_status,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiTrackingAutoTrackSubmitDetectionsConstMeta,
+        argValues: [inputHandle, detections, frameWidth, detectionDelayMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiTrackingAutoTrackSubmitDetectionsConstMeta =>
+      const TaskConstMeta(
+        debugName: "auto_track_submit_detections",
+        argNames: [
+          "inputHandle",
+          "detections",
+          "frameWidth",
+          "detectionDelayMs",
+        ],
+      );
+
+  @override
   Future<int> crateApiControllerServerBroadcastControllerThumbnail({
     required String inputId,
     required int width,
@@ -540,7 +881,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 5,
+            funcId: 15,
             port: port_,
           );
         },
@@ -575,7 +916,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 6,
+            funcId: 16,
             port: port_,
           );
         },
@@ -612,7 +953,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 7,
+            funcId: 17,
             port: port_,
           );
         },
@@ -642,7 +983,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 8,
+            funcId: 18,
             port: port_,
           );
         },
@@ -667,7 +1008,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(path, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -702,7 +1043,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 10,
+            funcId: 20,
             port: port_,
           );
         },
@@ -732,7 +1073,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 11,
+            funcId: 21,
             port: port_,
           );
         },
@@ -757,7 +1098,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(json, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 22)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_envelope_summary,
@@ -783,7 +1124,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 23,
             port: port_,
           );
         },
@@ -812,7 +1153,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(host, serializer);
           sse_encode_u_16(port, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -838,7 +1179,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(name, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 25)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -860,7 +1201,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_16,
@@ -887,7 +1228,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(id, serializer);
           sse_encode_String(name, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 17)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_record_string_string,
@@ -912,7 +1253,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 28,
             port: port_,
           );
         },
@@ -937,7 +1278,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(capabilitiesJson, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 19)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -967,7 +1308,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(host, serializer);
           sse_encode_u_16(port, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 20)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_device_endpoint_ffi,
@@ -996,7 +1337,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 21,
+            funcId: 31,
             port: port_,
           );
         },
@@ -1030,7 +1371,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 22,
+            funcId: 32,
             port: port_,
           );
         },
@@ -1061,7 +1402,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 23,
+            funcId: 33,
             port: port_,
           );
         },
@@ -1092,7 +1433,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_32(frameRateN, serializer);
           sse_encode_u_32(frameRateD, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 24)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 34)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_ndi_program_tick,
@@ -1129,7 +1470,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 25,
+            funcId: 35,
             port: port_,
           );
         },
@@ -1156,7 +1497,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_64(handle, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 26)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_ndi_receive_status,
@@ -1181,7 +1522,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 27)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 37)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_bool,
@@ -1203,7 +1544,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_String,
@@ -1243,7 +1584,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 29,
+            funcId: 39,
             port: port_,
           );
         },
@@ -1307,7 +1648,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 30,
+            funcId: 40,
             port: port_,
           );
         },
@@ -1362,7 +1703,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_f_32(gain, serializer);
           sse_encode_bool(muted, serializer);
           sse_encode_i_32(delayMs, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 31)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 41)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1392,7 +1733,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_f_32(gain, serializer);
           sse_encode_bool(muted, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 32)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 42)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1428,7 +1769,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_u_32(height, serializer);
           sse_encode_u_32(frameRateN, serializer);
           sse_encode_u_32(frameRateD, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 33)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 43)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1457,7 +1798,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 34,
+            funcId: 44,
             port: port_,
           );
         },
@@ -1483,7 +1824,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 35)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1506,7 +1847,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_u_64(handle, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 36)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -1531,7 +1872,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(inputJson, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 37)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1557,7 +1898,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(stateJson, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 38)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -1594,7 +1935,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 39,
+            funcId: 49,
             port: port_,
           );
         },
@@ -1626,7 +1967,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 40,
+            funcId: 50,
             port: port_,
           );
         },
@@ -1659,7 +2000,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 41,
+            funcId: 51,
             port: port_,
           );
         },
@@ -1690,7 +2031,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_list_record_string_string(properties, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 42)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_record_string_string_u_16,
@@ -1713,7 +2054,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(uri, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 43)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 53)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_device_endpoint_ffi,
@@ -1735,7 +2076,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       SyncTask(
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 54)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_u_16,
@@ -1763,7 +2104,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 45,
+            funcId: 55,
             port: port_,
           );
         },
@@ -1796,7 +2137,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 46,
+            funcId: 56,
             port: port_,
           );
         },
@@ -1829,7 +2170,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 47,
+            funcId: 57,
             port: port_,
           );
         },
@@ -1863,7 +2204,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 48,
+            funcId: 58,
             port: port_,
           );
         },
@@ -1896,7 +2237,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 49,
+            funcId: 59,
             port: port_,
           );
         },
@@ -1927,7 +2268,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 50,
+            funcId: 60,
             port: port_,
           );
         },
@@ -1960,7 +2301,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 51,
+            funcId: 61,
             port: port_,
           );
         },
@@ -1994,7 +2335,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_String(host, serializer);
           sse_encode_u_16(port, serializer);
           sse_encode_String(fingerprint, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -2027,7 +2368,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 53,
+            funcId: 63,
             port: port_,
           );
         },
@@ -2072,7 +2413,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 54,
+            funcId: 64,
             port: port_,
           );
         },
@@ -2125,7 +2466,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 55,
+            funcId: 65,
             port: port_,
           );
         },
@@ -2155,7 +2496,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 56,
+            funcId: 66,
             port: port_,
           );
         },
@@ -2182,7 +2523,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 57,
+            funcId: 67,
             port: port_,
           );
         },
@@ -2215,7 +2556,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 58,
+              funcId: 68,
               port: port_,
             );
           },
@@ -2250,7 +2591,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 59,
+              funcId: 69,
               port: port_,
             );
           },
@@ -2285,7 +2626,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 60,
+              funcId: 70,
               port: port_,
             );
           },
@@ -2322,7 +2663,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 61,
+              funcId: 71,
               port: port_,
             );
           },
@@ -2442,9 +2783,114 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AutoTrackDetection dco_decode_auto_track_detection(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
+    return AutoTrackDetection(
+      x: dco_decode_f_32(arr[0]),
+      y: dco_decode_f_32(arr[1]),
+      w: dco_decode_f_32(arr[2]),
+      h: dco_decode_f_32(arr[3]),
+      confidence: dco_decode_f_32(arr[4]),
+    );
+  }
+
+  @protected
+  AutoTrackMode dco_decode_auto_track_mode(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return AutoTrackMode.values[raw as int];
+  }
+
+  @protected
+  AutoTrackPerson dco_decode_auto_track_person(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
+    return AutoTrackPerson(
+      id: dco_decode_u_64(arr[0]),
+      label: dco_decode_String(arr[1]),
+      x: dco_decode_f_32(arr[2]),
+      y: dco_decode_f_32(arr[3]),
+      w: dco_decode_f_32(arr[4]),
+      h: dco_decode_f_32(arr[5]),
+      active: dco_decode_bool(arr[6]),
+      walking: dco_decode_bool(arr[7]),
+    );
+  }
+
+  @protected
+  AutoTrackSettings dco_decode_auto_track_settings(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 7)
+      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    return AutoTrackSettings(
+      smoothingSpeed: dco_decode_f_32(arr[0]),
+      deadZone: dco_decode_f_32(arr[1]),
+      holdMs: dco_decode_u_32(arr[2]),
+      maxZoom: dco_decode_f_32(arr[3]),
+      headroom: dco_decode_bool(arr[4]),
+      groupPadding: dco_decode_f_32(arr[5]),
+      minConfidence: dco_decode_f_32(arr[6]),
+    );
+  }
+
+  @protected
+  AutoTrackShot dco_decode_auto_track_shot(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return AutoTrackShot.values[raw as int];
+  }
+
+  @protected
+  AutoTrackStatus dco_decode_auto_track_status(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 15)
+      throw Exception('unexpected arr length: expect 15 but see ${arr.length}');
+    return AutoTrackStatus(
+      enabled: dco_decode_bool(arr[0]),
+      mode: dco_decode_auto_track_mode(arr[1]),
+      tally: dco_decode_auto_track_tally(arr[2]),
+      shot: dco_decode_auto_track_shot(arr[3]),
+      focusedId: dco_decode_opt_box_autoadd_u_64(arr[4]),
+      targetLabel: dco_decode_String(arr[5]),
+      cropCx: dco_decode_f_32(arr[6]),
+      cropCy: dco_decode_f_32(arr[7]),
+      cropZoom: dco_decode_f_32(arr[8]),
+      ptzPan: dco_decode_i_32(arr[9]),
+      ptzTilt: dco_decode_i_32(arr[10]),
+      ptzZoom: dco_decode_i_32(arr[11]),
+      people: dco_decode_list_auto_track_person(arr[12]),
+      detectionFrames: dco_decode_u_64(arr[13]),
+      avgDetectionDelayMs: dco_decode_f_32(arr[14]),
+    );
+  }
+
+  @protected
+  AutoTrackTally dco_decode_auto_track_tally(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return AutoTrackTally.values[raw as int];
+  }
+
+  @protected
   bool dco_decode_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as bool;
+  }
+
+  @protected
+  AutoTrackSettings dco_decode_box_autoadd_auto_track_settings(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_auto_track_settings(raw);
+  }
+
+  @protected
+  AutoTrackStatus dco_decode_box_autoadd_auto_track_status(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_auto_track_status(raw);
   }
 
   @protected
@@ -2471,6 +2917,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   DiscoveredCamera dco_decode_box_autoadd_discovered_camera(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return dco_decode_discovered_camera(raw);
+  }
+
+  @protected
+  double dco_decode_box_autoadd_f_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as double;
   }
 
   @protected
@@ -2644,6 +3096,18 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<AutoTrackDetection> dco_decode_list_auto_track_detection(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_auto_track_detection).toList();
+  }
+
+  @protected
+  List<AutoTrackPerson> dco_decode_list_auto_track_person(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return (raw as List<dynamic>).map(dco_decode_auto_track_person).toList();
+  }
+
+  @protected
   List<NdiSource> dco_decode_list_ndi_source(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_ndi_source).toList();
@@ -2783,6 +3247,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AutoTrackStatus? dco_decode_opt_box_autoadd_auto_track_status(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_auto_track_status(raw);
+  }
+
+  @protected
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_bool(raw);
@@ -2808,6 +3278,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   DiscoveredCamera? dco_decode_opt_box_autoadd_discovered_camera(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_discovered_camera(raw);
+  }
+
+  @protected
+  double? dco_decode_opt_box_autoadd_f_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_f_32(raw);
   }
 
   @protected
@@ -3072,9 +3548,148 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AutoTrackDetection sse_decode_auto_track_detection(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_x = sse_decode_f_32(deserializer);
+    var var_y = sse_decode_f_32(deserializer);
+    var var_w = sse_decode_f_32(deserializer);
+    var var_h = sse_decode_f_32(deserializer);
+    var var_confidence = sse_decode_f_32(deserializer);
+    return AutoTrackDetection(
+      x: var_x,
+      y: var_y,
+      w: var_w,
+      h: var_h,
+      confidence: var_confidence,
+    );
+  }
+
+  @protected
+  AutoTrackMode sse_decode_auto_track_mode(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return AutoTrackMode.values[inner];
+  }
+
+  @protected
+  AutoTrackPerson sse_decode_auto_track_person(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_id = sse_decode_u_64(deserializer);
+    var var_label = sse_decode_String(deserializer);
+    var var_x = sse_decode_f_32(deserializer);
+    var var_y = sse_decode_f_32(deserializer);
+    var var_w = sse_decode_f_32(deserializer);
+    var var_h = sse_decode_f_32(deserializer);
+    var var_active = sse_decode_bool(deserializer);
+    var var_walking = sse_decode_bool(deserializer);
+    return AutoTrackPerson(
+      id: var_id,
+      label: var_label,
+      x: var_x,
+      y: var_y,
+      w: var_w,
+      h: var_h,
+      active: var_active,
+      walking: var_walking,
+    );
+  }
+
+  @protected
+  AutoTrackSettings sse_decode_auto_track_settings(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_smoothingSpeed = sse_decode_f_32(deserializer);
+    var var_deadZone = sse_decode_f_32(deserializer);
+    var var_holdMs = sse_decode_u_32(deserializer);
+    var var_maxZoom = sse_decode_f_32(deserializer);
+    var var_headroom = sse_decode_bool(deserializer);
+    var var_groupPadding = sse_decode_f_32(deserializer);
+    var var_minConfidence = sse_decode_f_32(deserializer);
+    return AutoTrackSettings(
+      smoothingSpeed: var_smoothingSpeed,
+      deadZone: var_deadZone,
+      holdMs: var_holdMs,
+      maxZoom: var_maxZoom,
+      headroom: var_headroom,
+      groupPadding: var_groupPadding,
+      minConfidence: var_minConfidence,
+    );
+  }
+
+  @protected
+  AutoTrackShot sse_decode_auto_track_shot(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return AutoTrackShot.values[inner];
+  }
+
+  @protected
+  AutoTrackStatus sse_decode_auto_track_status(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_enabled = sse_decode_bool(deserializer);
+    var var_mode = sse_decode_auto_track_mode(deserializer);
+    var var_tally = sse_decode_auto_track_tally(deserializer);
+    var var_shot = sse_decode_auto_track_shot(deserializer);
+    var var_focusedId = sse_decode_opt_box_autoadd_u_64(deserializer);
+    var var_targetLabel = sse_decode_String(deserializer);
+    var var_cropCx = sse_decode_f_32(deserializer);
+    var var_cropCy = sse_decode_f_32(deserializer);
+    var var_cropZoom = sse_decode_f_32(deserializer);
+    var var_ptzPan = sse_decode_i_32(deserializer);
+    var var_ptzTilt = sse_decode_i_32(deserializer);
+    var var_ptzZoom = sse_decode_i_32(deserializer);
+    var var_people = sse_decode_list_auto_track_person(deserializer);
+    var var_detectionFrames = sse_decode_u_64(deserializer);
+    var var_avgDetectionDelayMs = sse_decode_f_32(deserializer);
+    return AutoTrackStatus(
+      enabled: var_enabled,
+      mode: var_mode,
+      tally: var_tally,
+      shot: var_shot,
+      focusedId: var_focusedId,
+      targetLabel: var_targetLabel,
+      cropCx: var_cropCx,
+      cropCy: var_cropCy,
+      cropZoom: var_cropZoom,
+      ptzPan: var_ptzPan,
+      ptzTilt: var_ptzTilt,
+      ptzZoom: var_ptzZoom,
+      people: var_people,
+      detectionFrames: var_detectionFrames,
+      avgDetectionDelayMs: var_avgDetectionDelayMs,
+    );
+  }
+
+  @protected
+  AutoTrackTally sse_decode_auto_track_tally(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var inner = sse_decode_i_32(deserializer);
+    return AutoTrackTally.values[inner];
+  }
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getUint8() != 0;
+  }
+
+  @protected
+  AutoTrackSettings sse_decode_box_autoadd_auto_track_settings(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_auto_track_settings(deserializer));
+  }
+
+  @protected
+  AutoTrackStatus sse_decode_box_autoadd_auto_track_status(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_auto_track_status(deserializer));
   }
 
   @protected
@@ -3105,6 +3720,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return (sse_decode_discovered_camera(deserializer));
+  }
+
+  @protected
+  double sse_decode_box_autoadd_f_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_f_32(deserializer));
   }
 
   @protected
@@ -3311,6 +3932,34 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  List<AutoTrackDetection> sse_decode_list_auto_track_detection(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <AutoTrackDetection>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_auto_track_detection(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
+  List<AutoTrackPerson> sse_decode_list_auto_track_person(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    var len_ = sse_decode_i_32(deserializer);
+    var ans_ = <AutoTrackPerson>[];
+    for (var idx_ = 0; idx_ < len_; ++idx_) {
+      ans_.add(sse_decode_auto_track_person(deserializer));
+    }
+    return ans_;
+  }
+
+  @protected
   List<NdiSource> sse_decode_list_ndi_source(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -3501,6 +4150,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AutoTrackStatus? sse_decode_opt_box_autoadd_auto_track_status(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_auto_track_status(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -3545,6 +4207,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_discovered_camera(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  double? sse_decode_opt_box_autoadd_f_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_f_32(deserializer));
     } else {
       return null;
     }
@@ -3857,9 +4530,121 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_auto_track_detection(
+    AutoTrackDetection self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_f_32(self.x, serializer);
+    sse_encode_f_32(self.y, serializer);
+    sse_encode_f_32(self.w, serializer);
+    sse_encode_f_32(self.h, serializer);
+    sse_encode_f_32(self.confidence, serializer);
+  }
+
+  @protected
+  void sse_encode_auto_track_mode(
+    AutoTrackMode self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_auto_track_person(
+    AutoTrackPerson self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_u_64(self.id, serializer);
+    sse_encode_String(self.label, serializer);
+    sse_encode_f_32(self.x, serializer);
+    sse_encode_f_32(self.y, serializer);
+    sse_encode_f_32(self.w, serializer);
+    sse_encode_f_32(self.h, serializer);
+    sse_encode_bool(self.active, serializer);
+    sse_encode_bool(self.walking, serializer);
+  }
+
+  @protected
+  void sse_encode_auto_track_settings(
+    AutoTrackSettings self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_f_32(self.smoothingSpeed, serializer);
+    sse_encode_f_32(self.deadZone, serializer);
+    sse_encode_u_32(self.holdMs, serializer);
+    sse_encode_f_32(self.maxZoom, serializer);
+    sse_encode_bool(self.headroom, serializer);
+    sse_encode_f_32(self.groupPadding, serializer);
+    sse_encode_f_32(self.minConfidence, serializer);
+  }
+
+  @protected
+  void sse_encode_auto_track_shot(
+    AutoTrackShot self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
+  void sse_encode_auto_track_status(
+    AutoTrackStatus self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_bool(self.enabled, serializer);
+    sse_encode_auto_track_mode(self.mode, serializer);
+    sse_encode_auto_track_tally(self.tally, serializer);
+    sse_encode_auto_track_shot(self.shot, serializer);
+    sse_encode_opt_box_autoadd_u_64(self.focusedId, serializer);
+    sse_encode_String(self.targetLabel, serializer);
+    sse_encode_f_32(self.cropCx, serializer);
+    sse_encode_f_32(self.cropCy, serializer);
+    sse_encode_f_32(self.cropZoom, serializer);
+    sse_encode_i_32(self.ptzPan, serializer);
+    sse_encode_i_32(self.ptzTilt, serializer);
+    sse_encode_i_32(self.ptzZoom, serializer);
+    sse_encode_list_auto_track_person(self.people, serializer);
+    sse_encode_u_64(self.detectionFrames, serializer);
+    sse_encode_f_32(self.avgDetectionDelayMs, serializer);
+  }
+
+  @protected
+  void sse_encode_auto_track_tally(
+    AutoTrackTally self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.index, serializer);
+  }
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_auto_track_settings(
+    AutoTrackSettings self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_auto_track_settings(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_auto_track_status(
+    AutoTrackStatus self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_auto_track_status(self, serializer);
   }
 
   @protected
@@ -3893,6 +4678,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_discovered_camera(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_f_32(double self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_f_32(self, serializer);
   }
 
   @protected
@@ -4069,6 +4860,30 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_auto_track_detection(
+    List<AutoTrackDetection> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_auto_track_detection(item, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_list_auto_track_person(
+    List<AutoTrackPerson> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    for (final item in self) {
+      sse_encode_auto_track_person(item, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_list_ndi_source(
     List<NdiSource> self,
     SseSerializer serializer,
@@ -4219,6 +5034,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_box_autoadd_auto_track_status(
+    AutoTrackStatus? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_auto_track_status(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
@@ -4264,6 +5092,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_discovered_camera(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_f_32(double? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_f_32(self, serializer);
     }
   }
 

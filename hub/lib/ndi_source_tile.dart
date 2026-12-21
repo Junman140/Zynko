@@ -15,6 +15,8 @@ class NdiSourceTile extends StatelessWidget {
     required this.onRemove,
     required this.onPreview,
     required this.onTake,
+    this.autoTracking = false,
+    this.onAutoTrack,
   });
 
   final String displayName;
@@ -26,6 +28,10 @@ class NdiSourceTile extends StatelessWidget {
   final VoidCallback onRemove;
   final VoidCallback onPreview;
   final VoidCallback? onTake;
+  final bool autoTracking;
+
+  /// Opens auto tracking for this input; `null` hides the button.
+  final VoidCallback? onAutoTrack;
 
   @override
   Widget build(BuildContext context) {
@@ -90,6 +96,23 @@ class NdiSourceTile extends StatelessWidget {
                               fontWeight: FontWeight.w900,
                             ),
                           ),
+                        ),
+                      ),
+                    ),
+                  if (onAutoTrack != null)
+                    Positioned(
+                      right: 30,
+                      top: 1,
+                      child: IconButton(
+                        tooltip: autoTracking
+                            ? 'Auto track is on'
+                            : 'Auto track',
+                        visualDensity: VisualDensity.compact,
+                        onPressed: onAutoTrack,
+                        icon: Icon(
+                          Icons.center_focus_strong,
+                          size: 16,
+                          color: autoTracking ? const Color(0xFF4DDD9D) : null,
                         ),
                       ),
                     ),

@@ -17,6 +17,7 @@ import 'api/ndi.dart';
 import 'api/pairing.dart';
 import 'api/simple.dart';
 import 'api/state.dart';
+import 'api/tracking.dart';
 
 import 'dart:async';
 import 'dart:convert';
@@ -90,7 +91,34 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String dco_decode_String(dynamic raw);
 
   @protected
+  AutoTrackDetection dco_decode_auto_track_detection(dynamic raw);
+
+  @protected
+  AutoTrackMode dco_decode_auto_track_mode(dynamic raw);
+
+  @protected
+  AutoTrackPerson dco_decode_auto_track_person(dynamic raw);
+
+  @protected
+  AutoTrackSettings dco_decode_auto_track_settings(dynamic raw);
+
+  @protected
+  AutoTrackShot dco_decode_auto_track_shot(dynamic raw);
+
+  @protected
+  AutoTrackStatus dco_decode_auto_track_status(dynamic raw);
+
+  @protected
+  AutoTrackTally dco_decode_auto_track_tally(dynamic raw);
+
+  @protected
   bool dco_decode_bool(dynamic raw);
+
+  @protected
+  AutoTrackSettings dco_decode_box_autoadd_auto_track_settings(dynamic raw);
+
+  @protected
+  AutoTrackStatus dco_decode_box_autoadd_auto_track_status(dynamic raw);
 
   @protected
   bool dco_decode_box_autoadd_bool(dynamic raw);
@@ -105,6 +133,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DiscoveredCamera dco_decode_box_autoadd_discovered_camera(dynamic raw);
+
+  @protected
+  double dco_decode_box_autoadd_f_32(dynamic raw);
 
   @protected
   NdiProgramFrame dco_decode_box_autoadd_ndi_program_frame(dynamic raw);
@@ -157,6 +188,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int dco_decode_i_32(dynamic raw);
 
   @protected
+  List<AutoTrackDetection> dco_decode_list_auto_track_detection(dynamic raw);
+
+  @protected
+  List<AutoTrackPerson> dco_decode_list_auto_track_person(dynamic raw);
+
+  @protected
   List<NdiSource> dco_decode_list_ndi_source(dynamic raw);
 
   @protected
@@ -190,6 +227,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
+  AutoTrackStatus? dco_decode_opt_box_autoadd_auto_track_status(dynamic raw);
+
+  @protected
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
@@ -202,6 +242,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   DiscoveredCamera? dco_decode_opt_box_autoadd_discovered_camera(dynamic raw);
+
+  @protected
+  double? dco_decode_opt_box_autoadd_f_32(dynamic raw);
 
   @protected
   NdiProgramFrame? dco_decode_opt_box_autoadd_ndi_program_frame(dynamic raw);
@@ -313,7 +356,42 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String sse_decode_String(SseDeserializer deserializer);
 
   @protected
+  AutoTrackDetection sse_decode_auto_track_detection(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AutoTrackMode sse_decode_auto_track_mode(SseDeserializer deserializer);
+
+  @protected
+  AutoTrackPerson sse_decode_auto_track_person(SseDeserializer deserializer);
+
+  @protected
+  AutoTrackSettings sse_decode_auto_track_settings(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AutoTrackShot sse_decode_auto_track_shot(SseDeserializer deserializer);
+
+  @protected
+  AutoTrackStatus sse_decode_auto_track_status(SseDeserializer deserializer);
+
+  @protected
+  AutoTrackTally sse_decode_auto_track_tally(SseDeserializer deserializer);
+
+  @protected
   bool sse_decode_bool(SseDeserializer deserializer);
+
+  @protected
+  AutoTrackSettings sse_decode_box_autoadd_auto_track_settings(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  AutoTrackStatus sse_decode_box_autoadd_auto_track_status(
+    SseDeserializer deserializer,
+  );
 
   @protected
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
@@ -332,6 +410,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiscoveredCamera sse_decode_box_autoadd_discovered_camera(
     SseDeserializer deserializer,
   );
+
+  @protected
+  double sse_decode_box_autoadd_f_32(SseDeserializer deserializer);
 
   @protected
   NdiProgramFrame sse_decode_box_autoadd_ndi_program_frame(
@@ -396,6 +477,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   int sse_decode_i_32(SseDeserializer deserializer);
 
   @protected
+  List<AutoTrackDetection> sse_decode_list_auto_track_detection(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<AutoTrackPerson> sse_decode_list_auto_track_person(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<NdiSource> sse_decode_list_ndi_source(SseDeserializer deserializer);
 
   @protected
@@ -433,6 +524,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
+  AutoTrackStatus? sse_decode_opt_box_autoadd_auto_track_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
@@ -449,6 +545,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   DiscoveredCamera? sse_decode_opt_box_autoadd_discovered_camera(
     SseDeserializer deserializer,
   );
+
+  @protected
+  double? sse_decode_opt_box_autoadd_f_32(SseDeserializer deserializer);
 
   @protected
   NdiProgramFrame? sse_decode_opt_box_autoadd_ndi_program_frame(
@@ -583,7 +682,55 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_String(String self, SseSerializer serializer);
 
   @protected
+  void sse_encode_auto_track_detection(
+    AutoTrackDetection self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_auto_track_mode(AutoTrackMode self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_auto_track_person(
+    AutoTrackPerson self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_auto_track_settings(
+    AutoTrackSettings self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_auto_track_shot(AutoTrackShot self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_auto_track_status(
+    AutoTrackStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_auto_track_tally(
+    AutoTrackTally self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_auto_track_settings(
+    AutoTrackSettings self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_auto_track_status(
+    AutoTrackStatus self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
@@ -605,6 +752,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     DiscoveredCamera self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_box_autoadd_f_32(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_box_autoadd_ndi_program_frame(
@@ -688,6 +838,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_i_32(int self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_auto_track_detection(
+    List<AutoTrackDetection> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_auto_track_person(
+    List<AutoTrackPerson> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_ndi_source(
     List<NdiSource> self,
     SseSerializer serializer,
@@ -742,6 +904,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
+  void sse_encode_opt_box_autoadd_auto_track_status(
+    AutoTrackStatus? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
 
   @protected
@@ -761,6 +929,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     DiscoveredCamera? self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_opt_box_autoadd_f_32(double? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_box_autoadd_ndi_program_frame(

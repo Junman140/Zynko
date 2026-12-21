@@ -306,6 +306,30 @@ fn mix_audio_frames(
     output
 }
 
+/// Fits one input frame to the program format. When auto tracking is on for
+/// the input, its virtual camera window is cut out and scaled; otherwise the
+/// whole frame is letterboxed as before.
+fn fit_to_program(
+    handle: u64,
+    source: &crate::api::ndi::NdiVideoFrame,
+    width: u32,
+    height: u32,
+) -> Result<std::borrow::Cow<'_, crate::api::ndi::NdiVideoFrame>, String> {
+    use std::borrow::Cow;
+    if let Some(window) =
+        crate::api::tracking::program_window(handle, source.width, source.height, width, height)
+    {
+        return crate::video_compositor::crop_and_scale_bgra(
+            source, window.x, window.y, window.w, window.h, width, height,
+        )
+        .map(Cow::Owned);
+    }
+    if source.width == width && source.height == height {
+        return Ok(Cow::Borrowed(source));
+    }
+    crate::video_compositor::scale_bgra_to_fit(source, width, height).map(Cow::Owned)
+}
+
 pub(crate) fn send_program_output_frame(
     handle: u64,
     audio_handle: Option<u64>,
@@ -361,15 +385,8 @@ pub(crate) fn send_program_output_frame(
             audio_peak,
         )));
     }
-    let source_frame = &selection.frame;
-    let scaled_frame;
-    let frame = if source_frame.width == output.width && source_frame.height == output.height {
-        source_frame
-    } else {
-        scaled_frame =
-            crate::video_compositor::scale_bgra_to_fit(source_frame, output.width, output.height)?;
-        &scaled_frame
-    };
+    let fitted = fit_to_program(handle, &selection.frame, output.width, output.height)?;
+    let frame: &crate::api::ndi::NdiVideoFrame = &fitted;
     let faded_frame;
     let frame = if fade_black_amount > 0.0 {
         faded_frame = crate::video_compositor::fade_bgra_to_black(frame, fade_black_amount as f32)?;
@@ -461,19 +478,17 @@ pub(crate) fn send_program_transition_frame(
             None
         };
         if let Some(selection) = fallback {
-            let source_frame = &selection.frame;
-            let scaled_frame;
-            let frame =
-                if source_frame.width == output.width && source_frame.height == output.height {
-                    source_frame
-                } else {
-                    scaled_frame = crate::video_compositor::scale_bgra_to_fit(
-                        source_frame,
-                        output.width,
-                        output.height,
-                    )?;
-                    &scaled_frame
-                };
+            let fallback_handle = if incoming_live {
+                incoming_handle
+            } else {
+                outgoing_handle
+            };
+            let frame = fit_to_program(
+                fallback_handle,
+                &selection.frame,
+                output.width,
+                output.height,
+            )?;
             let timestamp_ns = next_output_timestamp_ns(&mut output.last_video_timestamp_ns)?;
             send_output_pixels(output, &frame.data, timestamp_ns)?;
             output.frames_sent = output.frames_sent.saturating_add(1);
@@ -520,33 +535,21 @@ pub(crate) fn send_program_transition_frame(
 
     let outgoing = outgoing.expect("live outgoing selection is present");
     let incoming = incoming.expect("live incoming selection is present");
-    let outgoing_scaled;
-    let outgoing_frame =
-        if outgoing.frame.width == output.width && outgoing.frame.height == output.height {
-            &outgoing.frame
-        } else {
-            outgoing_scaled = crate::video_compositor::scale_bgra_to_fit(
-                &outgoing.frame,
-                output.width,
-                output.height,
-            )?;
-            &outgoing_scaled
-        };
-    let incoming_scaled;
-    let incoming_frame =
-        if incoming.frame.width == output.width && incoming.frame.height == output.height {
-            &incoming.frame
-        } else {
-            incoming_scaled = crate::video_compositor::scale_bgra_to_fit(
-                &incoming.frame,
-                output.width,
-                output.height,
-            )?;
-            &incoming_scaled
-        };
+    let outgoing_frame = fit_to_program(
+        outgoing_handle,
+        &outgoing.frame,
+        output.width,
+        output.height,
+    )?;
+    let incoming_frame = fit_to_program(
+        incoming_handle,
+        &incoming.frame,
+        output.width,
+        output.height,
+    )?;
     let composited = crate::video_compositor::dissolve_bgra(
-        outgoing_frame,
-        incoming_frame,
+        &outgoing_frame,
+        &incoming_frame,
         mix_progress.clamp(0.0, 1.0) as f32,
     )?;
     let timestamp_ns = next_output_timestamp_ns(&mut output.last_video_timestamp_ns)?;

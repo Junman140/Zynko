@@ -1941,6 +1941,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "zynko-tracking"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "zynko_ffi"
 version = "0.1.0"
 dependencies = [
@@ -1956,4 +1963,5 @@ dependencies = [
  "zynko-server",
  "zynko-state",
  "zynko-tools",
+ "zynko-tracking",
 ]

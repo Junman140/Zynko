@@ -29,7 +29,7 @@
 
 use crate::api::pairing::*;
 use flutter_rust_bridge::for_generated::byteorder::{NativeEndian, ReadBytesExt, WriteBytesExt};
-use flutter_rust_bridge::for_generated::{Lifetimeable, Lockable, transform_result_dco};
+use flutter_rust_bridge::for_generated::{transform_result_dco, Lifetimeable, Lockable};
 use flutter_rust_bridge::{Handler, IntoIntoDart};
 
 // Section: boilerplate
@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1218746186;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -887965767;
 
 // Section: executor
 
@@ -246,6 +246,338 @@ fn wire__crate__api__pairing__HubPairingSession_start_impl(
                     std::result::Result::Ok(output_ok)
                 })())
             }
+        },
+    )
+}
+fn wire__crate__api__tracking__auto_track_disable_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "auto_track_disable",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input_handle = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::tracking::auto_track_disable(api_input_handle)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__tracking__auto_track_enable_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "auto_track_enable",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input_handle = <u64>::sse_decode(&mut deserializer);
+            let api_settings =
+                <crate::api::tracking::AutoTrackSettings>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok =
+                    crate::api::tracking::auto_track_enable(api_input_handle, api_settings)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__tracking__auto_track_is_enabled_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "auto_track_is_enabled",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input_handle = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::tracking::auto_track_is_enabled(
+                    api_input_handle,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__tracking__auto_track_reset_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "auto_track_reset",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input_handle = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::tracking::auto_track_reset(api_input_handle)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__tracking__auto_track_set_label_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "auto_track_set_label",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input_handle = <u64>::sse_decode(&mut deserializer);
+            let api_person_id = <u64>::sse_decode(&mut deserializer);
+            let api_label = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::tracking::auto_track_set_label(
+                    api_input_handle,
+                    api_person_id,
+                    api_label,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__tracking__auto_track_set_mode_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "auto_track_set_mode",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input_handle = <u64>::sse_decode(&mut deserializer);
+            let api_mode = <crate::api::tracking::AutoTrackMode>::sse_decode(&mut deserializer);
+            let api_person_id = <Option<u64>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::tracking::auto_track_set_mode(
+                    api_input_handle,
+                    api_mode,
+                    api_person_id,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__tracking__auto_track_set_shot_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "auto_track_set_shot",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input_handle = <u64>::sse_decode(&mut deserializer);
+            let api_shot = <crate::api::tracking::AutoTrackShot>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok =
+                    crate::api::tracking::auto_track_set_shot(api_input_handle, api_shot)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__tracking__auto_track_settings_default_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "auto_track_settings_default",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, ()>((move || {
+                    let output_ok =
+                        Ok::<_, ()>(crate::api::tracking::AutoTrackSettings::default())?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
+fn wire__crate__api__tracking__auto_track_status_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "auto_track_status",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input_handle = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Ok::<_, ()>(crate::api::tracking::auto_track_status(api_input_handle))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__tracking__auto_track_submit_detections_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "auto_track_submit_detections",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input_handle = <u64>::sse_decode(&mut deserializer);
+            let api_detections =
+                <Vec<crate::api::tracking::AutoTrackDetection>>::sse_decode(&mut deserializer);
+            let api_frame_width = <u32>::sse_decode(&mut deserializer);
+            let api_detection_delay_ms = <Option<f32>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::tracking::auto_track_submit_detections(
+                    api_input_handle,
+                    api_detections,
+                    api_frame_width,
+                    api_detection_delay_ms,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
         },
     )
 }
@@ -2384,6 +2716,149 @@ impl SseDecode for String {
     }
 }
 
+impl SseDecode for crate::api::tracking::AutoTrackDetection {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_x = <f32>::sse_decode(deserializer);
+        let mut var_y = <f32>::sse_decode(deserializer);
+        let mut var_w = <f32>::sse_decode(deserializer);
+        let mut var_h = <f32>::sse_decode(deserializer);
+        let mut var_confidence = <f32>::sse_decode(deserializer);
+        return crate::api::tracking::AutoTrackDetection {
+            x: var_x,
+            y: var_y,
+            w: var_w,
+            h: var_h,
+            confidence: var_confidence,
+        };
+    }
+}
+
+impl SseDecode for crate::api::tracking::AutoTrackMode {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::tracking::AutoTrackMode::SinglePerson,
+            1 => crate::api::tracking::AutoTrackMode::Group,
+            2 => crate::api::tracking::AutoTrackMode::FollowPerson,
+            3 => crate::api::tracking::AutoTrackMode::AutoSpeaker,
+            _ => unreachable!("Invalid variant for AutoTrackMode: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::tracking::AutoTrackPerson {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_id = <u64>::sse_decode(deserializer);
+        let mut var_label = <String>::sse_decode(deserializer);
+        let mut var_x = <f32>::sse_decode(deserializer);
+        let mut var_y = <f32>::sse_decode(deserializer);
+        let mut var_w = <f32>::sse_decode(deserializer);
+        let mut var_h = <f32>::sse_decode(deserializer);
+        let mut var_active = <bool>::sse_decode(deserializer);
+        let mut var_walking = <bool>::sse_decode(deserializer);
+        return crate::api::tracking::AutoTrackPerson {
+            id: var_id,
+            label: var_label,
+            x: var_x,
+            y: var_y,
+            w: var_w,
+            h: var_h,
+            active: var_active,
+            walking: var_walking,
+        };
+    }
+}
+
+impl SseDecode for crate::api::tracking::AutoTrackSettings {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_smoothingSpeed = <f32>::sse_decode(deserializer);
+        let mut var_deadZone = <f32>::sse_decode(deserializer);
+        let mut var_holdMs = <u32>::sse_decode(deserializer);
+        let mut var_maxZoom = <f32>::sse_decode(deserializer);
+        let mut var_headroom = <bool>::sse_decode(deserializer);
+        let mut var_groupPadding = <f32>::sse_decode(deserializer);
+        let mut var_minConfidence = <f32>::sse_decode(deserializer);
+        return crate::api::tracking::AutoTrackSettings {
+            smoothing_speed: var_smoothingSpeed,
+            dead_zone: var_deadZone,
+            hold_ms: var_holdMs,
+            max_zoom: var_maxZoom,
+            headroom: var_headroom,
+            group_padding: var_groupPadding,
+            min_confidence: var_minConfidence,
+        };
+    }
+}
+
+impl SseDecode for crate::api::tracking::AutoTrackShot {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::tracking::AutoTrackShot::Auto,
+            1 => crate::api::tracking::AutoTrackShot::Close,
+            2 => crate::api::tracking::AutoTrackShot::Medium,
+            3 => crate::api::tracking::AutoTrackShot::Wide,
+            _ => unreachable!("Invalid variant for AutoTrackShot: {}", inner),
+        };
+    }
+}
+
+impl SseDecode for crate::api::tracking::AutoTrackStatus {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_enabled = <bool>::sse_decode(deserializer);
+        let mut var_mode = <crate::api::tracking::AutoTrackMode>::sse_decode(deserializer);
+        let mut var_tally = <crate::api::tracking::AutoTrackTally>::sse_decode(deserializer);
+        let mut var_shot = <crate::api::tracking::AutoTrackShot>::sse_decode(deserializer);
+        let mut var_focusedId = <Option<u64>>::sse_decode(deserializer);
+        let mut var_targetLabel = <String>::sse_decode(deserializer);
+        let mut var_cropCx = <f32>::sse_decode(deserializer);
+        let mut var_cropCy = <f32>::sse_decode(deserializer);
+        let mut var_cropZoom = <f32>::sse_decode(deserializer);
+        let mut var_ptzPan = <i32>::sse_decode(deserializer);
+        let mut var_ptzTilt = <i32>::sse_decode(deserializer);
+        let mut var_ptzZoom = <i32>::sse_decode(deserializer);
+        let mut var_people = <Vec<crate::api::tracking::AutoTrackPerson>>::sse_decode(deserializer);
+        let mut var_detectionFrames = <u64>::sse_decode(deserializer);
+        let mut var_avgDetectionDelayMs = <f32>::sse_decode(deserializer);
+        return crate::api::tracking::AutoTrackStatus {
+            enabled: var_enabled,
+            mode: var_mode,
+            tally: var_tally,
+            shot: var_shot,
+            focused_id: var_focusedId,
+            target_label: var_targetLabel,
+            crop_cx: var_cropCx,
+            crop_cy: var_cropCy,
+            crop_zoom: var_cropZoom,
+            ptz_pan: var_ptzPan,
+            ptz_tilt: var_ptzTilt,
+            ptz_zoom: var_ptzZoom,
+            people: var_people,
+            detection_frames: var_detectionFrames,
+            avg_detection_delay_ms: var_avgDetectionDelayMs,
+        };
+    }
+}
+
+impl SseDecode for crate::api::tracking::AutoTrackTally {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <i32>::sse_decode(deserializer);
+        return match inner {
+            0 => crate::api::tracking::AutoTrackTally::Tracking,
+            1 => crate::api::tracking::AutoTrackTally::Holding,
+            2 => crate::api::tracking::AutoTrackTally::Lost,
+            _ => unreachable!("Invalid variant for AutoTrackTally: {}", inner),
+        };
+    }
+}
+
 impl SseDecode for bool {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2560,6 +3035,34 @@ impl SseDecode for i32 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         deserializer.cursor.read_i32::<NativeEndian>().unwrap()
+    }
+}
+
+impl SseDecode for Vec<crate::api::tracking::AutoTrackDetection> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::tracking::AutoTrackDetection>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
+    }
+}
+
+impl SseDecode for Vec<crate::api::tracking::AutoTrackPerson> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut len_ = <i32>::sse_decode(deserializer);
+        let mut ans_ = Vec::with_capacity(len_ as usize);
+        for idx_ in 0..len_ {
+            ans_.push(<crate::api::tracking::AutoTrackPerson>::sse_decode(
+                deserializer,
+            ));
+        }
+        return ans_;
     }
 }
 
@@ -2756,6 +3259,19 @@ impl SseDecode for Option<String> {
     }
 }
 
+impl SseDecode for Option<crate::api::tracking::AutoTrackStatus> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<crate::api::tracking::AutoTrackStatus>::sse_decode(
+                deserializer,
+            ));
+        } else {
+            return None;
+        }
+    }
+}
+
 impl SseDecode for Option<bool> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -2800,6 +3316,17 @@ impl SseDecode for Option<crate::api::discovery::DiscoveredCamera> {
             return Some(<crate::api::discovery::DiscoveredCamera>::sse_decode(
                 deserializer,
             ));
+        } else {
+            return None;
+        }
+    }
+}
+
+impl SseDecode for Option<f32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        if (<bool>::sse_decode(deserializer)) {
+            return Some(<f32>::sse_decode(deserializer));
         } else {
             return None;
         }
@@ -3017,139 +3544,145 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        5 => wire__crate__api__controller_server__broadcast_controller_thumbnail_impl(
+        12 => wire__crate__api__tracking__auto_track_settings_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        6 => {
+        15 => wire__crate__api__controller_server__broadcast_controller_thumbnail_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        16 => {
             wire__crate__api__discovery__browse_next_camera_impl(port, ptr, rust_vec_len, data_len)
         }
-        7 => wire__crate__api__client__camera_request_impl(port, ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__camera_server__camera_server_info_impl(
+        17 => wire__crate__api__client__camera_request_impl(port, ptr, rust_vec_len, data_len),
+        18 => wire__crate__api__camera_server__camera_server_info_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        10 => wire__crate__api__client__connect_camera_impl(port, ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__controller_server__controller_server_info_impl(
+        20 => wire__crate__api__client__connect_camera_impl(port, ptr, rust_vec_len, data_len),
+        21 => wire__crate__api__controller_server__controller_server_info_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        13 => wire__crate__api__client__disconnect_camera_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__simple__init_app_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__ndi__ndi_latest_frame_impl(port, ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__ndi__ndi_latest_thumbnail_impl(port, ptr, rust_vec_len, data_len),
-        23 => wire__crate__api__ndi__ndi_list_sources_impl(port, ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__ndi__ndi_program_frame_impl(port, ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__ndi__ndi_send_program_output_frame_impl(
+        23 => wire__crate__api__client__disconnect_camera_impl(port, ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__simple__init_app_impl(port, ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__ndi__ndi_latest_frame_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__ndi__ndi_latest_thumbnail_impl(port, ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__ndi__ndi_list_sources_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__ndi__ndi_program_frame_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__ndi__ndi_send_program_output_frame_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        30 => wire__crate__api__ndi__ndi_send_program_transition_frame_impl(
+        40 => wire__crate__api__ndi__ndi_send_program_transition_frame_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        34 => wire__crate__api__ndi__ndi_start_receive_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__pairing__pair_camera_impl(port, ptr, rust_vec_len, data_len),
-        40 => wire__crate__api__pairing__pairing_step_error_code_impl(
+        44 => wire__crate__api__ndi__ndi_start_receive_impl(port, ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__pairing__pair_camera_impl(port, ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__pairing__pairing_step_error_code_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        41 => wire__crate__api__pairing__pairing_step_error_retry_after_seconds_impl(
+        51 => wire__crate__api__pairing__pairing_step_error_retry_after_seconds_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        45 => wire__crate__api__camera_server__publish_camera_server_format_impl(
+        55 => wire__crate__api__camera_server__publish_camera_server_format_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        46 => wire__crate__api__camera_server__publish_camera_server_health_impl(
+        56 => wire__crate__api__camera_server__publish_camera_server_health_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        47 => wire__crate__api__camera_server__publish_camera_server_lut_status_impl(
+        57 => wire__crate__api__camera_server__publish_camera_server_lut_status_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        48 => wire__crate__api__camera_server__publish_camera_server_output_impl(
+        58 => wire__crate__api__camera_server__publish_camera_server_output_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        49 => wire__crate__api__camera_server__publish_camera_server_state_impl(
+        59 => wire__crate__api__camera_server__publish_camera_server_state_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        50 => wire__crate__api__state__publish_camera_state_impl(port, ptr, rust_vec_len, data_len),
-        51 => wire__crate__api__controller_server__publish_switcher_state_impl(
+        60 => wire__crate__api__state__publish_camera_state_impl(port, ptr, rust_vec_len, data_len),
+        61 => wire__crate__api__controller_server__publish_switcher_state_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        53 => wire__crate__api__client__send_camera_binary_impl(port, ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__camera_server__start_camera_server_impl(
+        63 => wire__crate__api__client__send_camera_binary_impl(port, ptr, rust_vec_len, data_len),
+        64 => wire__crate__api__camera_server__start_camera_server_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        55 => wire__crate__api__controller_server__start_controller_server_impl(
+        65 => wire__crate__api__controller_server__start_controller_server_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        56 => wire__crate__api__camera_server__stop_camera_server_impl(
+        66 => wire__crate__api__camera_server__stop_camera_server_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        57 => wire__crate__api__controller_server__stop_controller_server_impl(
+        67 => wire__crate__api__controller_server__stop_controller_server_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        58 => wire__crate__api__client__subscribe_camera_events_impl(
+        68 => wire__crate__api__client__subscribe_camera_events_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        59 => {
+        69 => {
             wire__crate__api__state__subscribe_camera_state_impl(port, ptr, rust_vec_len, data_len)
         }
-        60 => wire__crate__api__controller_server__subscribe_controller_commands_impl(
+        70 => wire__crate__api__controller_server__subscribe_controller_commands_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        61 => wire__crate__api__camera_server__subscribe_remote_camera_commands_impl(
+        71 => wire__crate__api__camera_server__subscribe_remote_camera_commands_impl(
             port,
             ptr,
             rust_vec_len,
@@ -3167,33 +3700,46 @@ fn pde_ffi_dispatcher_sync_impl(
 ) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
     // Codec=Pde (Serialization + dispatch), see doc to use other codecs
     match func_id {
-        9 => wire__crate__api__simple__configure_storage_root_impl(ptr, rust_vec_len, data_len),
-        12 => wire__crate__api__envelope__decode_envelope_impl(ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__discovery__endpoint_qr_uri_impl(ptr, rust_vec_len, data_len),
-        15 => wire__crate__api__simple__greet_impl(ptr, rust_vec_len, data_len),
-        16 => wire__crate__api__hub__hub_protocol_version_impl(ptr, rust_vec_len, data_len),
-        17 => wire__crate__api__hub__hub_txt_impl(ptr, rust_vec_len, data_len),
-        19 => wire__crate__api__state__initial_camera_state_impl(ptr, rust_vec_len, data_len),
-        20 => wire__crate__api__discovery__manual_endpoint_impl(ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__ndi__ndi_next_program_tick_impl(ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__ndi__ndi_receive_status_impl(ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__ndi__ndi_sdk_available_impl(ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__ndi__ndi_sdk_error_impl(ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__ndi__ndi_set_audio_control_impl(ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__ndi__ndi_set_program_output_audio_impl(ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__ndi__ndi_start_program_output_impl(ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__ndi__ndi_stop_program_output_impl(ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__ndi__ndi_stop_receive_impl(ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__capabilities__normalize_camera_capabilities_impl(
+        5 => wire__crate__api__tracking__auto_track_disable_impl(ptr, rust_vec_len, data_len),
+        6 => wire__crate__api__tracking__auto_track_enable_impl(ptr, rust_vec_len, data_len),
+        7 => wire__crate__api__tracking__auto_track_is_enabled_impl(ptr, rust_vec_len, data_len),
+        8 => wire__crate__api__tracking__auto_track_reset_impl(ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__tracking__auto_track_set_label_impl(ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__tracking__auto_track_set_mode_impl(ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__tracking__auto_track_set_shot_impl(ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__tracking__auto_track_status_impl(ptr, rust_vec_len, data_len),
+        14 => wire__crate__api__tracking__auto_track_submit_detections_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        38 => wire__crate__api__state__normalize_camera_state_impl(ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__hub__parse_hub_txt_impl(ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__discovery__parse_qr_endpoint_impl(ptr, rust_vec_len, data_len),
-        44 => wire__crate__api__simple__protocol_version_impl(ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__discovery__secure_endpoint_qr_uri_impl(ptr, rust_vec_len, data_len),
+        19 => wire__crate__api__simple__configure_storage_root_impl(ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__envelope__decode_envelope_impl(ptr, rust_vec_len, data_len),
+        24 => wire__crate__api__discovery__endpoint_qr_uri_impl(ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__simple__greet_impl(ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__hub__hub_protocol_version_impl(ptr, rust_vec_len, data_len),
+        27 => wire__crate__api__hub__hub_txt_impl(ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__state__initial_camera_state_impl(ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__discovery__manual_endpoint_impl(ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__ndi__ndi_next_program_tick_impl(ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__ndi__ndi_receive_status_impl(ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__ndi__ndi_sdk_available_impl(ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__ndi__ndi_sdk_error_impl(ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__ndi__ndi_set_audio_control_impl(ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__ndi__ndi_set_program_output_audio_impl(ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__ndi__ndi_start_program_output_impl(ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__ndi__ndi_stop_program_output_impl(ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__ndi__ndi_stop_receive_impl(ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__capabilities__normalize_camera_capabilities_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        48 => wire__crate__api__state__normalize_camera_state_impl(ptr, rust_vec_len, data_len),
+        52 => wire__crate__api__hub__parse_hub_txt_impl(ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__discovery__parse_qr_endpoint_impl(ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__simple__protocol_version_impl(ptr, rust_vec_len, data_len),
+        62 => wire__crate__api__discovery__secure_endpoint_qr_uri_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -3230,6 +3776,185 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<PairingHello>> for PairingHell
     }
 }
 
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::tracking::AutoTrackDetection {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.x.into_into_dart().into_dart(),
+            self.y.into_into_dart().into_dart(),
+            self.w.into_into_dart().into_dart(),
+            self.h.into_into_dart().into_dart(),
+            self.confidence.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::tracking::AutoTrackDetection
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::tracking::AutoTrackDetection>
+    for crate::api::tracking::AutoTrackDetection
+{
+    fn into_into_dart(self) -> crate::api::tracking::AutoTrackDetection {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::tracking::AutoTrackMode {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::SinglePerson => 0.into_dart(),
+            Self::Group => 1.into_dart(),
+            Self::FollowPerson => 2.into_dart(),
+            Self::AutoSpeaker => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::tracking::AutoTrackMode
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::tracking::AutoTrackMode>
+    for crate::api::tracking::AutoTrackMode
+{
+    fn into_into_dart(self) -> crate::api::tracking::AutoTrackMode {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::tracking::AutoTrackPerson {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.id.into_into_dart().into_dart(),
+            self.label.into_into_dart().into_dart(),
+            self.x.into_into_dart().into_dart(),
+            self.y.into_into_dart().into_dart(),
+            self.w.into_into_dart().into_dart(),
+            self.h.into_into_dart().into_dart(),
+            self.active.into_into_dart().into_dart(),
+            self.walking.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::tracking::AutoTrackPerson
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::tracking::AutoTrackPerson>
+    for crate::api::tracking::AutoTrackPerson
+{
+    fn into_into_dart(self) -> crate::api::tracking::AutoTrackPerson {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::tracking::AutoTrackSettings {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.smoothing_speed.into_into_dart().into_dart(),
+            self.dead_zone.into_into_dart().into_dart(),
+            self.hold_ms.into_into_dart().into_dart(),
+            self.max_zoom.into_into_dart().into_dart(),
+            self.headroom.into_into_dart().into_dart(),
+            self.group_padding.into_into_dart().into_dart(),
+            self.min_confidence.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::tracking::AutoTrackSettings
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::tracking::AutoTrackSettings>
+    for crate::api::tracking::AutoTrackSettings
+{
+    fn into_into_dart(self) -> crate::api::tracking::AutoTrackSettings {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::tracking::AutoTrackShot {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Auto => 0.into_dart(),
+            Self::Close => 1.into_dart(),
+            Self::Medium => 2.into_dart(),
+            Self::Wide => 3.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::tracking::AutoTrackShot
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::tracking::AutoTrackShot>
+    for crate::api::tracking::AutoTrackShot
+{
+    fn into_into_dart(self) -> crate::api::tracking::AutoTrackShot {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::tracking::AutoTrackStatus {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.enabled.into_into_dart().into_dart(),
+            self.mode.into_into_dart().into_dart(),
+            self.tally.into_into_dart().into_dart(),
+            self.shot.into_into_dart().into_dart(),
+            self.focused_id.into_into_dart().into_dart(),
+            self.target_label.into_into_dart().into_dart(),
+            self.crop_cx.into_into_dart().into_dart(),
+            self.crop_cy.into_into_dart().into_dart(),
+            self.crop_zoom.into_into_dart().into_dart(),
+            self.ptz_pan.into_into_dart().into_dart(),
+            self.ptz_tilt.into_into_dart().into_dart(),
+            self.ptz_zoom.into_into_dart().into_dart(),
+            self.people.into_into_dart().into_dart(),
+            self.detection_frames.into_into_dart().into_dart(),
+            self.avg_detection_delay_ms.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::tracking::AutoTrackStatus
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::tracking::AutoTrackStatus>
+    for crate::api::tracking::AutoTrackStatus
+{
+    fn into_into_dart(self) -> crate::api::tracking::AutoTrackStatus {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::tracking::AutoTrackTally {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        match self {
+            Self::Tracking => 0.into_dart(),
+            Self::Holding => 1.into_dart(),
+            Self::Lost => 2.into_dart(),
+            _ => unreachable!(),
+        }
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::tracking::AutoTrackTally
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::tracking::AutoTrackTally>
+    for crate::api::tracking::AutoTrackTally
+{
+    fn into_into_dart(self) -> crate::api::tracking::AutoTrackTally {
+        self
+    }
+}
 // Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::camera_server::CameraServerInfo {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
@@ -3685,6 +4410,118 @@ impl SseEncode for String {
     }
 }
 
+impl SseEncode for crate::api::tracking::AutoTrackDetection {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <f32>::sse_encode(self.x, serializer);
+        <f32>::sse_encode(self.y, serializer);
+        <f32>::sse_encode(self.w, serializer);
+        <f32>::sse_encode(self.h, serializer);
+        <f32>::sse_encode(self.confidence, serializer);
+    }
+}
+
+impl SseEncode for crate::api::tracking::AutoTrackMode {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::tracking::AutoTrackMode::SinglePerson => 0,
+                crate::api::tracking::AutoTrackMode::Group => 1,
+                crate::api::tracking::AutoTrackMode::FollowPerson => 2,
+                crate::api::tracking::AutoTrackMode::AutoSpeaker => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::tracking::AutoTrackPerson {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <u64>::sse_encode(self.id, serializer);
+        <String>::sse_encode(self.label, serializer);
+        <f32>::sse_encode(self.x, serializer);
+        <f32>::sse_encode(self.y, serializer);
+        <f32>::sse_encode(self.w, serializer);
+        <f32>::sse_encode(self.h, serializer);
+        <bool>::sse_encode(self.active, serializer);
+        <bool>::sse_encode(self.walking, serializer);
+    }
+}
+
+impl SseEncode for crate::api::tracking::AutoTrackSettings {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <f32>::sse_encode(self.smoothing_speed, serializer);
+        <f32>::sse_encode(self.dead_zone, serializer);
+        <u32>::sse_encode(self.hold_ms, serializer);
+        <f32>::sse_encode(self.max_zoom, serializer);
+        <bool>::sse_encode(self.headroom, serializer);
+        <f32>::sse_encode(self.group_padding, serializer);
+        <f32>::sse_encode(self.min_confidence, serializer);
+    }
+}
+
+impl SseEncode for crate::api::tracking::AutoTrackShot {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::tracking::AutoTrackShot::Auto => 0,
+                crate::api::tracking::AutoTrackShot::Close => 1,
+                crate::api::tracking::AutoTrackShot::Medium => 2,
+                crate::api::tracking::AutoTrackShot::Wide => 3,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
+impl SseEncode for crate::api::tracking::AutoTrackStatus {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.enabled, serializer);
+        <crate::api::tracking::AutoTrackMode>::sse_encode(self.mode, serializer);
+        <crate::api::tracking::AutoTrackTally>::sse_encode(self.tally, serializer);
+        <crate::api::tracking::AutoTrackShot>::sse_encode(self.shot, serializer);
+        <Option<u64>>::sse_encode(self.focused_id, serializer);
+        <String>::sse_encode(self.target_label, serializer);
+        <f32>::sse_encode(self.crop_cx, serializer);
+        <f32>::sse_encode(self.crop_cy, serializer);
+        <f32>::sse_encode(self.crop_zoom, serializer);
+        <i32>::sse_encode(self.ptz_pan, serializer);
+        <i32>::sse_encode(self.ptz_tilt, serializer);
+        <i32>::sse_encode(self.ptz_zoom, serializer);
+        <Vec<crate::api::tracking::AutoTrackPerson>>::sse_encode(self.people, serializer);
+        <u64>::sse_encode(self.detection_frames, serializer);
+        <f32>::sse_encode(self.avg_detection_delay_ms, serializer);
+    }
+}
+
+impl SseEncode for crate::api::tracking::AutoTrackTally {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(
+            match self {
+                crate::api::tracking::AutoTrackTally::Tracking => 0,
+                crate::api::tracking::AutoTrackTally::Holding => 1,
+                crate::api::tracking::AutoTrackTally::Lost => 2,
+                _ => {
+                    unimplemented!("");
+                }
+            },
+            serializer,
+        );
+    }
+}
+
 impl SseEncode for bool {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -3814,6 +4651,26 @@ impl SseEncode for i32 {
     }
 }
 
+impl SseEncode for Vec<crate::api::tracking::AutoTrackDetection> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::tracking::AutoTrackDetection>::sse_encode(item, serializer);
+        }
+    }
+}
+
+impl SseEncode for Vec<crate::api::tracking::AutoTrackPerson> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <i32>::sse_encode(self.len() as _, serializer);
+        for item in self {
+            <crate::api::tracking::AutoTrackPerson>::sse_encode(item, serializer);
+        }
+    }
+}
+
 impl SseEncode for Vec<crate::api::ndi::NdiSource> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -3939,6 +4796,16 @@ impl SseEncode for Option<String> {
     }
 }
 
+impl SseEncode for Option<crate::api::tracking::AutoTrackStatus> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <crate::api::tracking::AutoTrackStatus>::sse_encode(value, serializer);
+        }
+    }
+}
+
 impl SseEncode for Option<bool> {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -3975,6 +4842,16 @@ impl SseEncode for Option<crate::api::discovery::DiscoveredCamera> {
         <bool>::sse_encode(self.is_some(), serializer);
         if let Some(value) = self {
             <crate::api::discovery::DiscoveredCamera>::sse_encode(value, serializer);
+        }
+    }
+}
+
+impl SseEncode for Option<f32> {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <bool>::sse_encode(self.is_some(), serializer);
+        if let Some(value) = self {
+            <f32>::sse_encode(value, serializer);
         }
     }
 }
@@ -4154,7 +5031,7 @@ mod io {
     use flutter_rust_bridge::for_generated::byteorder::{
         NativeEndian, ReadBytesExt, WriteBytesExt,
     };
-    use flutter_rust_bridge::for_generated::{Lifetimeable, Lockable, transform_result_dco};
+    use flutter_rust_bridge::for_generated::{transform_result_dco, Lifetimeable, Lockable};
     use flutter_rust_bridge::{Handler, IntoIntoDart};
 
     // Section: boilerplate
@@ -4207,7 +5084,7 @@ mod web {
     };
     use flutter_rust_bridge::for_generated::wasm_bindgen;
     use flutter_rust_bridge::for_generated::wasm_bindgen::prelude::*;
-    use flutter_rust_bridge::for_generated::{Lifetimeable, Lockable, transform_result_dco};
+    use flutter_rust_bridge::for_generated::{transform_result_dco, Lifetimeable, Lockable};
     use flutter_rust_bridge::{Handler, IntoIntoDart};
 
     // Section: boilerplate

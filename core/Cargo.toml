@@ -8,6 +8,7 @@
 		"crates/client",
 		"crates/tools",
 		"crates/ffi",
+		"crates/tracking",
 	]
 resolver = "2"
 

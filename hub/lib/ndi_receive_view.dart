@@ -6,6 +6,8 @@ import 'package:zynko_core/zynko_core.dart';
 import 'package:zynko_shared/zynko_shared.dart';
 
 import 'add_input_dialog.dart';
+import 'auto_track_controller.dart';
+import 'auto_track_panel.dart';
 import 'hub_controller.dart';
 import 'ndi_receive_session.dart';
 import 'ndi_source_discovery_session.dart';
@@ -76,6 +78,27 @@ class _NdiReceiveViewState extends State<NdiReceiveView> {
   late final NdiProgramMonitorSession _programMonitorSession =
       NdiProgramMonitorSession(logger: _logger);
   Map<String, BigInt> get _receivers => _receiveSession.receivers;
+  final Set<String> _autoTracked = {};
+
+  Future<void> _openAutoTrack(String name) async {
+    final handle = _receivers[name];
+    if (handle == null) return;
+    final enabled = await showAutoTrackDialog(
+      context,
+      inputHandle: handle,
+      inputName: name,
+      initiallyEnabled: _autoTracked.contains(name),
+    );
+    if (!mounted) return;
+    setState(() {
+      if (enabled) {
+        _autoTracked.add(name);
+      } else {
+        _autoTracked.remove(name);
+      }
+    });
+  }
+
   Map<String, NdiReceiveStatus> get _statuses => _receiveSession.statuses;
   Map<String, int> get _receiveFps => _receiveSession.receiveFps;
   late final NdiThumbnailCoordinator _thumbnailCoordinator =
@@ -372,6 +395,11 @@ class _NdiReceiveViewState extends State<NdiReceiveView> {
   }
 
   void _stopReceiveSource(String sourceName) {
+    final trackedHandle = _receivers[sourceName];
+    if (trackedHandle != null && _autoTracked.remove(sourceName)) {
+      // The receiver is going away; drop its tracker so the handle is clean.
+      const NativeAutoTrackPlatform().disable(trackedHandle);
+    }
     _receiveSession
         .stopReceive(sourceName)
         .fold(
@@ -506,6 +534,10 @@ class _NdiReceiveViewState extends State<NdiReceiveView> {
       framesPerSecond: _receiveFps[name] ?? 0,
       onRemove: () => _removeInput(name),
       onPreview: () => unawaited(_selectSource(source)),
+      autoTracking: _autoTracked.contains(name),
+      onAutoTrack: _receivers.containsKey(name)
+          ? () => unawaited(_openAutoTrack(name))
+          : null,
       onTake: canTake
           ? () => widget.controller.mixToProgram(
               previewCamera: inputId,
