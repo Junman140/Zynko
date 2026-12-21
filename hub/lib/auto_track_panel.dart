@@ -94,6 +94,22 @@ class _AutoTrackPanelState extends State<AutoTrackPanel> {
               onChanged: c.setEnabled,
             ),
             if (c.enabled) ...[
+              SwitchListTile(
+                key: const Key('auto-track-hub-detector'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Find people on this PC'),
+                subtitle: Text(
+                  c.detectorStarting
+                      ? 'Loading the person model...'
+                      : c.hubDetectorAvailable
+                      ? 'Looks at this input about 10 times a second'
+                      : 'Person model not found on this PC',
+                ),
+                value: c.hubDetectorRunning,
+                onChanged: c.hubDetectorAvailable && !c.detectorStarting
+                    ? (on) => unawaited(c.setHubDetector(on))
+                    : null,
+              ),
               const SizedBox(height: 8),
               _TallyLine(status: status),
               const SizedBox(height: 12),
@@ -172,7 +188,7 @@ class _AutoTrackPanelState extends State<AutoTrackPanel> {
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Text(
-                    'No one detected yet. Detections come from the camera app.',
+                    'No one detected yet.',
                     style: TextStyle(color: Colors.white60),
                   ),
                 )

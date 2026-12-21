@@ -1,8 +1,7 @@
 # Auto tracking
 
-Status: engine, hub crop, PTZ camera encoder and hub controls built on
-`feat/auto-tracking` (21 Dec 2026). The person detector is not wired yet; see
-"Open decision" below.
+Status: built on `feat/auto-tracking` (21 Dec 2026): tracker, hub crop,
+PTZ camera encoder, hub controls and a person detector that runs on the hub PC.
 
 ## What it does
 
@@ -63,21 +62,33 @@ was not part of the workspace. Changes on this branch:
 - Max zoom is a setting instead of a fixed 2.2.
 - Added a VISCA encoder (raw and Sony VISCA-over-IP) for real PTZ cameras.
 
-## Open decision: where the detector runs
+## Person detector (hub PC)
 
-1. **On the phone (recommended).** Android ML Kit object or pose detection and
-   Apple Vision `VNDetectHumanRectanglesRequest` run on the phone's neural
-   engine. The phone sends boxes to the hub over the existing WebSocket link
-   (new `tracking.detections` event), and can also crop its own 4K sensor
-   picture to a sharp 1080p output, which helps solo creators who go straight
-   into OBS without the hub.
-2. **On the hub.** A small ONNX person model on the PC works with any NDI
-   camera, including third-party ones, but costs PC power, and the crop can only
-   be as sharp as the stream the phone sends.
+Chosen 21 Dec 2026: people are found on the hub PC, so any NDI camera can be
+tracked, including third-party ones.
+
+- Model: YOLOX-nano (Megvii, Apache 2.0, about 3.6 MB, 416x416 input, COCO
+  class 0 = person). It is not committed to the repo. Put `yolox_nano.onnx` in a
+  `models` folder beside the hub app, or set `ZYNKO_PERSON_MODEL` to its path.
+  The copy on the ThinkPad is `~/Public/zynko-models/yolox-nano/yolox_nano.onnx`
+  (sha256 `c789161e...0b7d`).
+- Runtime: `tract-onnx` (pure Rust, nothing native to bundle), enabled with the
+  `onnx` feature on `zynko-tracking`; desktop builds of `zynko_ffi` turn it on.
+- Worker: `auto_track_start_hub_detector` starts one thread per input that
+  reads the newest NDI frame about 10 times a second, runs the model and feeds
+  the tracker. Turning tracking off stops it.
+- Hub: "Find people on this PC" switch in the Auto track dialog, on by default
+  when the model is found.
+- Try it on a still: `cargo run --release -p zynko-tracking --features onnx
+  --example detect_image -- yolox_nano.onnx photo.bgra <w> <h>` (make the raw
+  file with `ffmpeg -i photo.jpg -f rawvideo -pix_fmt bgra photo.bgra`).
+
+Phone-side detection (ML Kit / Vision) can be added later through the same
+`auto_track_submit_detections` call.
 
 ## Next steps
 
-1. Pick the detector path above.
+1. Bundle the model with the hub installers (Windows, macOS, Linux).
 2. Add `tracking.detections` (phone → hub) and `tracking.set` (hub → phone) to
    the protocol, with capability flags so older apps keep working.
 3. Draw `AutoTrackOverlayPainter` over the preview monitor so the operator sees

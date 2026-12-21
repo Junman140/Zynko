@@ -7,8 +7,8 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `config_from`, `mode_of`, `now_ms`, `program_window`, `sessions`, `with_session`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `Session`
+// These functions are ignored because they are not marked as `pub`: `config_from`, `default_model_path`, `mode_of`, `now_ms`, `program_window`, `sessions`, `spawn_worker`, `stop_worker`, `submit_boxes`, `with_session`, `workers`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `DetectorFrame`, `Session`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 /// Turns auto tracking on for one input (or updates its settings).
@@ -79,6 +79,33 @@ AutoTrackStatus? autoTrackStatus({required BigInt inputHandle}) => RustLib
     .instance
     .api
     .crateApiTrackingAutoTrackStatus(inputHandle: inputHandle);
+
+/// True when this build can find people on the hub PC.
+bool autoTrackHubDetectorAvailable() =>
+    RustLib.instance.api.crateApiTrackingAutoTrackHubDetectorAvailable();
+
+/// Starts finding people on the hub PC for one input (auto tracking must be
+/// on). `model_path` defaults to the bundled YOLOX-nano model.
+Future<void> autoTrackStartHubDetector({
+  required BigInt inputHandle,
+  String? modelPath,
+  required int detectionsPerSecond,
+}) => RustLib.instance.api.crateApiTrackingAutoTrackStartHubDetector(
+  inputHandle: inputHandle,
+  modelPath: modelPath,
+  detectionsPerSecond: detectionsPerSecond,
+);
+
+/// Stops the hub detector for an input (tracking stays on).
+void autoTrackStopHubDetector({required BigInt inputHandle}) => RustLib
+    .instance
+    .api
+    .crateApiTrackingAutoTrackStopHubDetector(inputHandle: inputHandle);
+
+bool autoTrackHubDetectorRunning({required BigInt inputHandle}) => RustLib
+    .instance
+    .api
+    .crateApiTrackingAutoTrackHubDetectorRunning(inputHandle: inputHandle);
 
 /// One person box in normalized `[0, 1]` frame coordinates.
 class AutoTrackDetection {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:zynko_core/zynko_core.dart';
 
@@ -10,6 +12,12 @@ abstract interface class AutoTrackPlatform {
   void setShot(BigInt inputHandle, AutoTrackShot shot);
   void setLabel(BigInt inputHandle, BigInt personId, String label);
   AutoTrackStatus? status(BigInt inputHandle);
+
+  /// Whether this PC can find people itself (model present, desktop build).
+  bool hubDetectorAvailable();
+  Future<void> startHubDetector(BigInt inputHandle, {int perSecond = 10});
+  void stopHubDetector(BigInt inputHandle);
+  bool hubDetectorRunning(BigInt inputHandle);
 }
 
 class NativeAutoTrackPlatform implements AutoTrackPlatform {
@@ -46,6 +54,24 @@ class NativeAutoTrackPlatform implements AutoTrackPlatform {
   @override
   AutoTrackStatus? status(BigInt inputHandle) =>
       autoTrackStatus(inputHandle: inputHandle);
+
+  @override
+  bool hubDetectorAvailable() => autoTrackHubDetectorAvailable();
+
+  @override
+  Future<void> startHubDetector(BigInt inputHandle, {int perSecond = 10}) =>
+      autoTrackStartHubDetector(
+        inputHandle: inputHandle,
+        detectionsPerSecond: perSecond,
+      );
+
+  @override
+  void stopHubDetector(BigInt inputHandle) =>
+      autoTrackStopHubDetector(inputHandle: inputHandle);
+
+  @override
+  bool hubDetectorRunning(BigInt inputHandle) =>
+      autoTrackHubDetectorRunning(inputHandle: inputHandle);
 }
 
 /// Defaults tuned for a speaker on a stage: gentle pans, 2 s hold when
@@ -79,6 +105,18 @@ class AutoTrackController extends ChangeNotifier {
   AutoTrackSettings _settings = defaultAutoTrackSettings;
 
   bool get enabled => _enabled;
+  bool _detectorStarting = false;
+  bool get detectorStarting => _detectorStarting;
+  bool get hubDetectorAvailable {
+    try {
+      return platform.hubDetectorAvailable();
+    } on Object {
+      return false;
+    }
+  }
+
+  bool get hubDetectorRunning =>
+      _enabled && platform.hubDetectorRunning(inputHandle);
   AutoTrackStatus? get status => _status;
   String? get error => _error;
   AutoTrackSettings get settings => _settings;
@@ -87,6 +125,7 @@ class AutoTrackController extends ChangeNotifier {
     _run(() {
       if (on) {
         platform.enable(inputHandle, _settings);
+        if (hubDetectorAvailable) unawaited(setHubDetector(true));
       } else {
         platform.disable(inputHandle);
         _status = null;
@@ -131,6 +170,25 @@ class AutoTrackController extends ChangeNotifier {
 
   void rename(BigInt personId, String label) =>
       _run(() => platform.setLabel(inputHandle, personId, label));
+
+  /// Starts or stops finding people on this PC for the input.
+  Future<void> setHubDetector(bool on) async {
+    if (!on) {
+      _run(() => platform.stopHubDetector(inputHandle));
+      return;
+    }
+    _detectorStarting = true;
+    notifyListeners();
+    try {
+      await platform.startHubDetector(inputHandle);
+      _error = null;
+    } on Object catch (error) {
+      _error = error.toString();
+    } finally {
+      _detectorStarting = false;
+      notifyListeners();
+    }
+  }
 
   /// Re-reads the native status (call on a timer while the panel is open).
   void refresh() {

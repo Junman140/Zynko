@@ -40,7 +40,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -887965767;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -549192524;
 
 // Section: executor
 
@@ -312,6 +312,68 @@ fn wire__crate__api__tracking__auto_track_enable_impl(
         },
     )
 }
+fn wire__crate__api__tracking__auto_track_hub_detector_available_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "auto_track_hub_detector_available",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Ok::<_, ()>(crate::api::tracking::auto_track_hub_detector_available())?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__tracking__auto_track_hub_detector_running_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "auto_track_hub_detector_running",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input_handle = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(
+                    crate::api::tracking::auto_track_hub_detector_running(api_input_handle),
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__tracking__auto_track_is_enabled_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -511,6 +573,45 @@ fn wire__crate__api__tracking__auto_track_settings_default_impl(
         },
     )
 }
+fn wire__crate__api__tracking__auto_track_start_hub_detector_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "auto_track_start_hub_detector",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input_handle = <u64>::sse_decode(&mut deserializer);
+            let api_model_path = <Option<String>>::sse_decode(&mut deserializer);
+            let api_detections_per_second = <u32>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::tracking::auto_track_start_hub_detector(
+                        api_input_handle,
+                        api_model_path,
+                        api_detections_per_second,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__tracking__auto_track_status_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -537,6 +638,38 @@ fn wire__crate__api__tracking__auto_track_status_impl(
             transform_result_sse::<_, ()>((move || {
                 let output_ok =
                     Ok::<_, ()>(crate::api::tracking::auto_track_status(api_input_handle))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__tracking__auto_track_stop_hub_detector_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "auto_track_stop_hub_detector",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_input_handle = <u64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>({
+                    crate::api::tracking::auto_track_stop_hub_detector(api_input_handle);
+                })?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -3544,145 +3677,151 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        12 => wire__crate__api__tracking__auto_track_settings_default_impl(
+        14 => wire__crate__api__tracking__auto_track_settings_default_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        15 => wire__crate__api__controller_server__broadcast_controller_thumbnail_impl(
+        15 => wire__crate__api__tracking__auto_track_start_hub_detector_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        16 => {
+        19 => wire__crate__api__controller_server__broadcast_controller_thumbnail_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        20 => {
             wire__crate__api__discovery__browse_next_camera_impl(port, ptr, rust_vec_len, data_len)
         }
-        17 => wire__crate__api__client__camera_request_impl(port, ptr, rust_vec_len, data_len),
-        18 => wire__crate__api__camera_server__camera_server_info_impl(
+        21 => wire__crate__api__client__camera_request_impl(port, ptr, rust_vec_len, data_len),
+        22 => wire__crate__api__camera_server__camera_server_info_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        20 => wire__crate__api__client__connect_camera_impl(port, ptr, rust_vec_len, data_len),
-        21 => wire__crate__api__controller_server__controller_server_info_impl(
+        24 => wire__crate__api__client__connect_camera_impl(port, ptr, rust_vec_len, data_len),
+        25 => wire__crate__api__controller_server__controller_server_info_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        23 => wire__crate__api__client__disconnect_camera_impl(port, ptr, rust_vec_len, data_len),
-        28 => wire__crate__api__simple__init_app_impl(port, ptr, rust_vec_len, data_len),
-        31 => wire__crate__api__ndi__ndi_latest_frame_impl(port, ptr, rust_vec_len, data_len),
-        32 => wire__crate__api__ndi__ndi_latest_thumbnail_impl(port, ptr, rust_vec_len, data_len),
-        33 => wire__crate__api__ndi__ndi_list_sources_impl(port, ptr, rust_vec_len, data_len),
-        35 => wire__crate__api__ndi__ndi_program_frame_impl(port, ptr, rust_vec_len, data_len),
-        39 => wire__crate__api__ndi__ndi_send_program_output_frame_impl(
+        27 => wire__crate__api__client__disconnect_camera_impl(port, ptr, rust_vec_len, data_len),
+        32 => wire__crate__api__simple__init_app_impl(port, ptr, rust_vec_len, data_len),
+        35 => wire__crate__api__ndi__ndi_latest_frame_impl(port, ptr, rust_vec_len, data_len),
+        36 => wire__crate__api__ndi__ndi_latest_thumbnail_impl(port, ptr, rust_vec_len, data_len),
+        37 => wire__crate__api__ndi__ndi_list_sources_impl(port, ptr, rust_vec_len, data_len),
+        39 => wire__crate__api__ndi__ndi_program_frame_impl(port, ptr, rust_vec_len, data_len),
+        43 => wire__crate__api__ndi__ndi_send_program_output_frame_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        40 => wire__crate__api__ndi__ndi_send_program_transition_frame_impl(
+        44 => wire__crate__api__ndi__ndi_send_program_transition_frame_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        44 => wire__crate__api__ndi__ndi_start_receive_impl(port, ptr, rust_vec_len, data_len),
-        49 => wire__crate__api__pairing__pair_camera_impl(port, ptr, rust_vec_len, data_len),
-        50 => wire__crate__api__pairing__pairing_step_error_code_impl(
+        48 => wire__crate__api__ndi__ndi_start_receive_impl(port, ptr, rust_vec_len, data_len),
+        53 => wire__crate__api__pairing__pair_camera_impl(port, ptr, rust_vec_len, data_len),
+        54 => wire__crate__api__pairing__pairing_step_error_code_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        51 => wire__crate__api__pairing__pairing_step_error_retry_after_seconds_impl(
+        55 => wire__crate__api__pairing__pairing_step_error_retry_after_seconds_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        55 => wire__crate__api__camera_server__publish_camera_server_format_impl(
+        59 => wire__crate__api__camera_server__publish_camera_server_format_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        56 => wire__crate__api__camera_server__publish_camera_server_health_impl(
+        60 => wire__crate__api__camera_server__publish_camera_server_health_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        57 => wire__crate__api__camera_server__publish_camera_server_lut_status_impl(
+        61 => wire__crate__api__camera_server__publish_camera_server_lut_status_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        58 => wire__crate__api__camera_server__publish_camera_server_output_impl(
+        62 => wire__crate__api__camera_server__publish_camera_server_output_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        59 => wire__crate__api__camera_server__publish_camera_server_state_impl(
+        63 => wire__crate__api__camera_server__publish_camera_server_state_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        60 => wire__crate__api__state__publish_camera_state_impl(port, ptr, rust_vec_len, data_len),
-        61 => wire__crate__api__controller_server__publish_switcher_state_impl(
+        64 => wire__crate__api__state__publish_camera_state_impl(port, ptr, rust_vec_len, data_len),
+        65 => wire__crate__api__controller_server__publish_switcher_state_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        63 => wire__crate__api__client__send_camera_binary_impl(port, ptr, rust_vec_len, data_len),
-        64 => wire__crate__api__camera_server__start_camera_server_impl(
+        67 => wire__crate__api__client__send_camera_binary_impl(port, ptr, rust_vec_len, data_len),
+        68 => wire__crate__api__camera_server__start_camera_server_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        65 => wire__crate__api__controller_server__start_controller_server_impl(
+        69 => wire__crate__api__controller_server__start_controller_server_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        66 => wire__crate__api__camera_server__stop_camera_server_impl(
+        70 => wire__crate__api__camera_server__stop_camera_server_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        67 => wire__crate__api__controller_server__stop_controller_server_impl(
+        71 => wire__crate__api__controller_server__stop_controller_server_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        68 => wire__crate__api__client__subscribe_camera_events_impl(
+        72 => wire__crate__api__client__subscribe_camera_events_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        69 => {
+        73 => {
             wire__crate__api__state__subscribe_camera_state_impl(port, ptr, rust_vec_len, data_len)
         }
-        70 => wire__crate__api__controller_server__subscribe_controller_commands_impl(
+        74 => wire__crate__api__controller_server__subscribe_controller_commands_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        71 => wire__crate__api__camera_server__subscribe_remote_camera_commands_impl(
+        75 => wire__crate__api__camera_server__subscribe_remote_camera_commands_impl(
             port,
             ptr,
             rust_vec_len,
@@ -3702,44 +3841,59 @@ fn pde_ffi_dispatcher_sync_impl(
     match func_id {
         5 => wire__crate__api__tracking__auto_track_disable_impl(ptr, rust_vec_len, data_len),
         6 => wire__crate__api__tracking__auto_track_enable_impl(ptr, rust_vec_len, data_len),
-        7 => wire__crate__api__tracking__auto_track_is_enabled_impl(ptr, rust_vec_len, data_len),
-        8 => wire__crate__api__tracking__auto_track_reset_impl(ptr, rust_vec_len, data_len),
-        9 => wire__crate__api__tracking__auto_track_set_label_impl(ptr, rust_vec_len, data_len),
-        10 => wire__crate__api__tracking__auto_track_set_mode_impl(ptr, rust_vec_len, data_len),
-        11 => wire__crate__api__tracking__auto_track_set_shot_impl(ptr, rust_vec_len, data_len),
-        13 => wire__crate__api__tracking__auto_track_status_impl(ptr, rust_vec_len, data_len),
-        14 => wire__crate__api__tracking__auto_track_submit_detections_impl(
+        7 => wire__crate__api__tracking__auto_track_hub_detector_available_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        19 => wire__crate__api__simple__configure_storage_root_impl(ptr, rust_vec_len, data_len),
-        22 => wire__crate__api__envelope__decode_envelope_impl(ptr, rust_vec_len, data_len),
-        24 => wire__crate__api__discovery__endpoint_qr_uri_impl(ptr, rust_vec_len, data_len),
-        25 => wire__crate__api__simple__greet_impl(ptr, rust_vec_len, data_len),
-        26 => wire__crate__api__hub__hub_protocol_version_impl(ptr, rust_vec_len, data_len),
-        27 => wire__crate__api__hub__hub_txt_impl(ptr, rust_vec_len, data_len),
-        29 => wire__crate__api__state__initial_camera_state_impl(ptr, rust_vec_len, data_len),
-        30 => wire__crate__api__discovery__manual_endpoint_impl(ptr, rust_vec_len, data_len),
-        34 => wire__crate__api__ndi__ndi_next_program_tick_impl(ptr, rust_vec_len, data_len),
-        36 => wire__crate__api__ndi__ndi_receive_status_impl(ptr, rust_vec_len, data_len),
-        37 => wire__crate__api__ndi__ndi_sdk_available_impl(ptr, rust_vec_len, data_len),
-        38 => wire__crate__api__ndi__ndi_sdk_error_impl(ptr, rust_vec_len, data_len),
-        41 => wire__crate__api__ndi__ndi_set_audio_control_impl(ptr, rust_vec_len, data_len),
-        42 => wire__crate__api__ndi__ndi_set_program_output_audio_impl(ptr, rust_vec_len, data_len),
-        43 => wire__crate__api__ndi__ndi_start_program_output_impl(ptr, rust_vec_len, data_len),
-        45 => wire__crate__api__ndi__ndi_stop_program_output_impl(ptr, rust_vec_len, data_len),
-        46 => wire__crate__api__ndi__ndi_stop_receive_impl(ptr, rust_vec_len, data_len),
-        47 => wire__crate__api__capabilities__normalize_camera_capabilities_impl(
+        8 => wire__crate__api__tracking__auto_track_hub_detector_running_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        48 => wire__crate__api__state__normalize_camera_state_impl(ptr, rust_vec_len, data_len),
-        52 => wire__crate__api__hub__parse_hub_txt_impl(ptr, rust_vec_len, data_len),
-        53 => wire__crate__api__discovery__parse_qr_endpoint_impl(ptr, rust_vec_len, data_len),
-        54 => wire__crate__api__simple__protocol_version_impl(ptr, rust_vec_len, data_len),
-        62 => wire__crate__api__discovery__secure_endpoint_qr_uri_impl(ptr, rust_vec_len, data_len),
+        9 => wire__crate__api__tracking__auto_track_is_enabled_impl(ptr, rust_vec_len, data_len),
+        10 => wire__crate__api__tracking__auto_track_reset_impl(ptr, rust_vec_len, data_len),
+        11 => wire__crate__api__tracking__auto_track_set_label_impl(ptr, rust_vec_len, data_len),
+        12 => wire__crate__api__tracking__auto_track_set_mode_impl(ptr, rust_vec_len, data_len),
+        13 => wire__crate__api__tracking__auto_track_set_shot_impl(ptr, rust_vec_len, data_len),
+        16 => wire__crate__api__tracking__auto_track_status_impl(ptr, rust_vec_len, data_len),
+        17 => wire__crate__api__tracking__auto_track_stop_hub_detector_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        18 => wire__crate__api__tracking__auto_track_submit_detections_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        23 => wire__crate__api__simple__configure_storage_root_impl(ptr, rust_vec_len, data_len),
+        26 => wire__crate__api__envelope__decode_envelope_impl(ptr, rust_vec_len, data_len),
+        28 => wire__crate__api__discovery__endpoint_qr_uri_impl(ptr, rust_vec_len, data_len),
+        29 => wire__crate__api__simple__greet_impl(ptr, rust_vec_len, data_len),
+        30 => wire__crate__api__hub__hub_protocol_version_impl(ptr, rust_vec_len, data_len),
+        31 => wire__crate__api__hub__hub_txt_impl(ptr, rust_vec_len, data_len),
+        33 => wire__crate__api__state__initial_camera_state_impl(ptr, rust_vec_len, data_len),
+        34 => wire__crate__api__discovery__manual_endpoint_impl(ptr, rust_vec_len, data_len),
+        38 => wire__crate__api__ndi__ndi_next_program_tick_impl(ptr, rust_vec_len, data_len),
+        40 => wire__crate__api__ndi__ndi_receive_status_impl(ptr, rust_vec_len, data_len),
+        41 => wire__crate__api__ndi__ndi_sdk_available_impl(ptr, rust_vec_len, data_len),
+        42 => wire__crate__api__ndi__ndi_sdk_error_impl(ptr, rust_vec_len, data_len),
+        45 => wire__crate__api__ndi__ndi_set_audio_control_impl(ptr, rust_vec_len, data_len),
+        46 => wire__crate__api__ndi__ndi_set_program_output_audio_impl(ptr, rust_vec_len, data_len),
+        47 => wire__crate__api__ndi__ndi_start_program_output_impl(ptr, rust_vec_len, data_len),
+        49 => wire__crate__api__ndi__ndi_stop_program_output_impl(ptr, rust_vec_len, data_len),
+        50 => wire__crate__api__ndi__ndi_stop_receive_impl(ptr, rust_vec_len, data_len),
+        51 => wire__crate__api__capabilities__normalize_camera_capabilities_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        52 => wire__crate__api__state__normalize_camera_state_impl(ptr, rust_vec_len, data_len),
+        56 => wire__crate__api__hub__parse_hub_txt_impl(ptr, rust_vec_len, data_len),
+        57 => wire__crate__api__discovery__parse_qr_endpoint_impl(ptr, rust_vec_len, data_len),
+        58 => wire__crate__api__simple__protocol_version_impl(ptr, rust_vec_len, data_len),
+        66 => wire__crate__api__discovery__secure_endpoint_qr_uri_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }

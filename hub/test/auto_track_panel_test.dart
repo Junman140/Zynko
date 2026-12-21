@@ -35,6 +35,30 @@ class FakeAutoTrackPlatform implements AutoTrackPlatform {
 
   @override
   AutoTrackStatus? status(BigInt inputHandle) => next;
+
+  bool detectorAvailable = true;
+  bool detectorOn = false;
+
+  @override
+  bool hubDetectorAvailable() => detectorAvailable;
+
+  @override
+  Future<void> startHubDetector(
+    BigInt inputHandle, {
+    int perSecond = 10,
+  }) async {
+    calls.add('detector:start:$inputHandle');
+    detectorOn = true;
+  }
+
+  @override
+  void stopHubDetector(BigInt inputHandle) {
+    calls.add('detector:stop:$inputHandle');
+    detectorOn = false;
+  }
+
+  @override
+  bool hubDetectorRunning(BigInt inputHandle) => detectorOn;
 }
 
 AutoTrackStatus trackingTwoPeople() => AutoTrackStatus(
@@ -102,6 +126,11 @@ void main() {
     await tester.tap(find.byKey(const Key('auto-track-switch')));
     await tester.pump(const Duration(milliseconds: 60));
     expect(platform.calls.first, 'enable:7:2.0');
+    expect(platform.calls[1], 'detector:start:7');
+    expect(
+      find.text('Looks at this input about 10 times a second'),
+      findsOneWidget,
+    );
     expect(find.text('Tracking P1 (Person 1)'), findsOneWidget);
     expect(find.text('People (2)'), findsOneWidget);
     expect(find.text('Hidden, holding'), findsOneWidget);
@@ -113,6 +142,10 @@ void main() {
     await tester.tap(find.text('Everyone'));
     await tester.pump();
     expect(platform.calls.last, 'mode:group:null');
+
+    await tester.tap(find.byKey(const Key('auto-track-hub-detector')));
+    await tester.pump();
+    expect(platform.calls.last, 'detector:stop:7');
 
     platform.failNextShot = true;
     await tester.tap(find.text('Close'));
@@ -150,5 +183,30 @@ void main() {
       );
     }
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('detector switch is off when the model is missing', (
+    tester,
+  ) async {
+    final platform = FakeAutoTrackPlatform()..detectorAvailable = false;
+    final controller = AutoTrackController(
+      platform: platform,
+      inputHandle: BigInt.one,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: AutoTrackPanel(controller: controller),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byKey(const Key('auto-track-switch')));
+    await tester.pump();
+    expect(platform.calls, ['enable:1:2.0']);
+    expect(find.text('Person model not found on this PC'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    controller.dispose();
   });
 }

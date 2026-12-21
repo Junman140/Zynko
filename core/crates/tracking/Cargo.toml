@@ -7,3 +7,7 @@ publish.workspace = true
 
 [dependencies]
 serde.workspace = true
+tract-onnx = { version = "0.23.12", optional = true }
+
+[features]
+onnx = ["dep:tract-onnx"]

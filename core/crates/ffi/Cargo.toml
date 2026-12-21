@@ -27,3 +27,7 @@ zynko-tools = { path = "../tools" }
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
+
+# The hub runs its own person detector on desktop builds only.
+[target.'cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))'.dependencies]
+zynko-tracking = { path = "../tracking", features = ["onnx"] }

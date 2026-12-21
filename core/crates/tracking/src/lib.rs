@@ -1,7 +1,10 @@
 //! Detector-agnostic single- and multi-person tracking, auto-framing, and
 //! PTZ command generation for Zynko's live NDI switcher pipeline.
 
+pub mod detect;
 pub mod visca;
+#[cfg(feature = "onnx")]
+pub mod yolox;
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet, VecDeque};

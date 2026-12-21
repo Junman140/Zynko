@@ -195,6 +195,7 @@ pub fn auto_track_enable(input_handle: u64, settings: AutoTrackSettings) -> Resu
 /// Turns auto tracking off; the input goes back to the full frame.
 #[flutter_rust_bridge::frb(sync)]
 pub fn auto_track_disable(input_handle: u64) -> Result<(), String> {
+    stop_worker(input_handle);
     sessions()
         .lock()
         .map_err(|_| "Auto tracking state is poisoned".to_string())?
@@ -301,9 +302,18 @@ pub fn auto_track_submit_detections(
         })
         .collect();
     let delay = detection_delay_ms.filter(|v| v.is_finite());
+    submit_boxes(input_handle, &boxes, frame_width, delay)
+}
+
+fn submit_boxes(
+    input_handle: u64,
+    boxes: &[PersonDetection],
+    frame_width: u32,
+    delay: Option<f32>,
+) -> Result<AutoTrackStatus, String> {
     with_session(input_handle, |s| {
         let now = s.now_ms();
-        let snap = s.tracker.update(&boxes, now, frame_width.max(1), delay);
+        let snap = s.tracker.update(boxes, now, frame_width.max(1), delay);
         let status = AutoTrackStatus {
             enabled: true,
             mode: mode_of(s.tracker.mode),
@@ -397,6 +407,155 @@ pub(crate) fn program_window(
     crop.source_window(source_w, source_h, output_w, output_h)
 }
 
+// ---------------------------------------------------------------------------
+// Hub-side person detector
+
+type StopFlag = std::sync::Arc<std::sync::atomic::AtomicBool>;
+
+fn workers() -> &'static Mutex<HashMap<u64, StopFlag>> {
+    static WORKERS: OnceLock<Mutex<HashMap<u64, StopFlag>>> = OnceLock::new();
+    WORKERS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn stop_worker(input_handle: u64) {
+    if let Ok(mut map) = workers().lock()
+        && let Some(flag) = map.remove(&input_handle)
+    {
+        flag.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// One decoded frame for the detector: BGRA pixels, size and frame number.
+pub(crate) struct DetectorFrame {
+    pub data: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+    pub frame_number: u64,
+}
+
+/// Runs `detector` on the newest frame of an input about `per_second` times a
+/// second until tracking is turned off for that input or the worker is stopped.
+pub(crate) fn spawn_worker(
+    input_handle: u64,
+    mut detector: Box<dyn zynko_tracking::detect::PersonDetector>,
+    mut next_frame: impl FnMut() -> Option<DetectorFrame> + Send + 'static,
+    per_second: u32,
+) -> Result<(), String> {
+    if !auto_track_is_enabled(input_handle) {
+        return Err("Turn auto tracking on for this input first".to_string());
+    }
+    stop_worker(input_handle);
+    let stop: StopFlag = Default::default();
+    workers()
+        .lock()
+        .map_err(|_| "Detector registry is poisoned".to_string())?
+        .insert(input_handle, stop.clone());
+    let interval = std::time::Duration::from_millis(1_000 / u64::from(per_second.clamp(1, 30)));
+    std::thread::Builder::new()
+        .name(format!("zynko-detect-{input_handle}"))
+        .spawn(move || {
+            let mut last_frame = None;
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                let started = Instant::now();
+                if let Some(frame) = next_frame()
+                    && last_frame != Some(frame.frame_number)
+                {
+                    last_frame = Some(frame.frame_number);
+                    if let Ok(people) = detector.detect(&frame.data, frame.width, frame.height) {
+                        let delay = started.elapsed().as_secs_f32() * 1_000.0;
+                        if submit_boxes(input_handle, &people, frame.width, Some(delay)).is_err() {
+                            break; // tracking was turned off
+                        }
+                    }
+                }
+                if let Some(rest) = interval.checked_sub(started.elapsed()) {
+                    std::thread::sleep(rest);
+                }
+            }
+        })
+        .map_err(|e| format!("Could not start the detector: {e}"))?;
+    Ok(())
+}
+
+/// Where the hub looks for the person model when no path is given:
+/// `ZYNKO_PERSON_MODEL`, then `models/yolox_nano.onnx` beside the hub app.
+fn default_model_path() -> Option<std::path::PathBuf> {
+    if let Ok(path) = std::env::var("ZYNKO_PERSON_MODEL")
+        && !path.trim().is_empty()
+    {
+        return Some(path.into());
+    }
+    let exe = std::env::current_exe().ok()?;
+    let candidate = exe.parent()?.join("models").join("yolox_nano.onnx");
+    candidate.exists().then_some(candidate)
+}
+
+/// True when this build can find people on the hub PC.
+#[flutter_rust_bridge::frb(sync)]
+pub fn auto_track_hub_detector_available() -> bool {
+    cfg!(any(
+        target_os = "linux",
+        target_os = "windows",
+        target_os = "macos"
+    )) && default_model_path().is_some_and(|p| p.exists())
+}
+
+/// Starts finding people on the hub PC for one input (auto tracking must be
+/// on). `model_path` defaults to the bundled YOLOX-nano model.
+pub fn auto_track_start_hub_detector(
+    input_handle: u64,
+    model_path: Option<String>,
+    detections_per_second: u32,
+) -> Result<(), String> {
+    #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
+    {
+        let path = match model_path {
+            Some(p) => std::path::PathBuf::from(p),
+            None => default_model_path().ok_or_else(|| {
+                "Person model not found. Put yolox_nano.onnx in a models folder beside the hub, \
+                 or set ZYNKO_PERSON_MODEL"
+                    .to_string()
+            })?,
+        };
+        let detector = zynko_tracking::yolox::YoloxDetector::load(&path, 416)?;
+        spawn_worker(
+            input_handle,
+            Box::new(detector),
+            move || {
+                crate::ndi_native::desktop::latest_frame(input_handle)
+                    .ok()
+                    .flatten()
+                    .map(|f| DetectorFrame {
+                        data: f.data,
+                        width: f.width,
+                        height: f.height,
+                        frame_number: f.frame_number,
+                    })
+            },
+            detections_per_second,
+        )
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+    {
+        let _ = (input_handle, model_path, detections_per_second);
+        Err("The hub detector runs on desktop builds only".to_string())
+    }
+}
+
+/// Stops the hub detector for an input (tracking stays on).
+#[flutter_rust_bridge::frb(sync)]
+pub fn auto_track_stop_hub_detector(input_handle: u64) {
+    stop_worker(input_handle);
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn auto_track_hub_detector_running(input_handle: u64) -> bool {
+    workers()
+        .lock()
+        .map(|map| map.contains_key(&input_handle))
+        .unwrap_or(false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -426,7 +585,10 @@ mod tests {
         let window = program_window(handle, 3840, 2160, 1920, 1080).unwrap();
         assert!(window.w < 3840, "zoomed in");
         let expected_h = f64::from(window.w) * 1080.0 / 1920.0;
-        assert!((f64::from(window.h) - expected_h).abs() <= 1.0, "16:9 window");
+        assert!(
+            (f64::from(window.h) - expected_h).abs() <= 1.0,
+            "16:9 window"
+        );
         assert!(window.x + window.w <= 3840 && window.y + window.h <= 2160);
 
         auto_track_set_label(handle, 1, "Pastor".into()).unwrap();
@@ -459,5 +621,55 @@ mod tests {
         let status = auto_track_submit_detections(handle, vec![nan], 1920, None).unwrap();
         assert!(status.people.is_empty());
         auto_track_disable(handle).unwrap();
+    }
+
+    struct FakeDetector;
+    impl zynko_tracking::detect::PersonDetector for FakeDetector {
+        fn detect(&mut self, _: &[u8], _: u32, _: u32) -> Result<Vec<PersonDetection>, String> {
+            Ok(vec![PersonDetection {
+                bbox: NormalizedBox::new(0.6, 0.2, 0.12, 0.5),
+                confidence: 0.9,
+            }])
+        }
+    }
+
+    #[test]
+    fn worker_feeds_the_tracker_until_tracking_is_turned_off() {
+        let handle = 9_003;
+        assert!(
+            spawn_worker(handle, Box::new(FakeDetector), || None, 10).is_err(),
+            "needs tracking on"
+        );
+        auto_track_enable(handle, AutoTrackSettings::default()).unwrap();
+        let mut n = 0;
+        spawn_worker(
+            handle,
+            Box::new(FakeDetector),
+            move || {
+                n += 1;
+                Some(DetectorFrame {
+                    data: vec![0; 16],
+                    width: 2,
+                    height: 2,
+                    frame_number: n,
+                })
+            },
+            30,
+        )
+        .unwrap();
+        assert!(auto_track_hub_detector_running(handle));
+        let deadline = Instant::now() + std::time::Duration::from_secs(3);
+        loop {
+            let status = auto_track_status(handle).unwrap();
+            if status.detection_frames >= 3 {
+                assert_eq!(status.people.len(), 1);
+                assert_eq!(status.tally, AutoTrackTally::Tracking);
+                break;
+            }
+            assert!(Instant::now() < deadline, "detector never reported");
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        auto_track_disable(handle).unwrap();
+        assert!(!auto_track_hub_detector_running(handle));
     }
 }
