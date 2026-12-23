@@ -337,8 +337,9 @@ mod tests {
             buf.push(&[&vec![0.25; 480]]);
         }
         assert!(buf.pull(&mut [&mut l, &mut r]));
+        assert!(r[0] < 0.01, "fades in after silence");
         assert!(
-            r.iter().all(|x| (*x - 0.25).abs() < 1e-6),
+            r[FADE..].iter().all(|x| (*x - 0.25).abs() < 1e-6),
             "mono fills both"
         );
     }
