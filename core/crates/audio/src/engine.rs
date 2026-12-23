@@ -92,7 +92,7 @@ pub struct SoundEngine {
 }
 
 /// How much sound each input keeps waiting, to ride out network jitter.
-const INPUT_BUFFER_MS: f32 = 40.0;
+const INPUT_BUFFER_MS: f32 = 60.0;
 
 impl SoundEngine {
     pub fn start(preset: Preset) -> Self {

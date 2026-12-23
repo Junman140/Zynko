@@ -25,6 +25,11 @@ pub struct DriftBuffer {
     /// make the rate wobble.
     smooth_fill: Option<f64>,
     primed: bool,
+    /// The last sample handed out on each channel, so a gap fades out
+    /// from it instead of jumping to silence.
+    last: Vec<f32>,
+    /// The last block handed out was silence: fade the next one in.
+    silent: bool,
     /// Times the buffer ran dry and played silence.
     pub underruns: u64,
     /// Times it overflowed and skipped ahead.
@@ -33,6 +38,8 @@ pub struct DriftBuffer {
 
 /// Largest rate correction: 0.5 %, below what ears notice as pitch.
 const MAX_CORRECTION: f64 = 0.005;
+/// Samples over which a gap fades out and the sound fades back in.
+const FADE: usize = 48;
 
 impl DriftBuffer {
     /// `target_ms` of sound is kept waiting: enough to ride out jitter.
@@ -61,6 +68,8 @@ impl DriftBuffer {
             integral: 0.0,
             smooth_fill: None,
             primed: false,
+            last: vec![0.0; channels.max(1)],
+            silent: true,
             underruns: 0,
             overflows: 0,
         }
@@ -126,9 +135,20 @@ impl DriftBuffer {
         let n = out.first().map_or(0, |c| c.len());
         let need = n as f64 * self.ratio + 2.0;
         if !self.primed || self.fill() < need {
-            for c in out.iter_mut() {
-                c.fill(0.0);
+            // Not enough sound: fade from the last sample to silence over
+            // 1 ms, so a network hiccup is a dip, not a click.
+            for (c, dst) in out.iter_mut().enumerate() {
+                let from = self.last[c.min(self.last.len() - 1)];
+                for (i, x) in dst.iter_mut().enumerate() {
+                    *x = if i < FADE {
+                        from * (1.0 - (i + 1) as f32 / FADE as f32)
+                    } else {
+                        0.0
+                    };
+                }
             }
+            self.last.fill(0.0);
+            self.silent = true;
             if self.primed {
                 self.underruns += 1;
                 self.primed = false;
@@ -150,6 +170,20 @@ impl DriftBuffer {
             }
         }
         self.read_pos += n as f64 * self.ratio;
+        if self.silent {
+            // Coming back after silence: fade in over 1 ms.
+            for dst in out.iter_mut() {
+                for (i, x) in dst.iter_mut().take(FADE).enumerate() {
+                    *x *= (i + 1) as f32 / FADE as f32;
+                }
+            }
+            self.silent = false;
+        }
+        for (c, dst) in out.iter().enumerate() {
+            if let (Some(l), Some(&v)) = (self.last.get_mut(c), dst.last()) {
+                *l = v;
+            }
+        }
 
         // Steer the read rate toward the target fill (a PI controller on a
         // smoothed fill, so the pitch change is tiny and gradual).
@@ -228,6 +262,32 @@ mod tests {
         let settled = &out[SAMPLE_RATE as usize..];
         assert!(biggest_step(settled) < 0.03);
         assert!((buf.fill() - 1920.0).abs() < 480.0, "fill {}", buf.fill());
+    }
+
+    #[test]
+    fn a_gap_in_the_source_fades_instead_of_clicking() {
+        let mut buf = DriftBuffer::new(1, 40.0);
+        let mut out = Vec::new();
+        let mut block = vec![0.0; BLOCK];
+        let mut phase = 0.0f32;
+        for b in 0..300 {
+            // The source stops for 100 ms, twice.
+            if !(100..110).contains(&b) && !(200..210).contains(&b) {
+                let chunk: Vec<f32> = (0..BLOCK)
+                    .map(|_| {
+                        phase += 440.0 / 48_000.0;
+                        0.5 * (phase * std::f32::consts::TAU).sin()
+                    })
+                    .collect();
+                buf.push(&[&chunk]);
+            }
+            buf.pull(&mut [&mut block[..]]);
+            out.extend_from_slice(&block);
+        }
+        assert_eq!(buf.underruns, 2);
+        // A 440 Hz tone at 0.5 moves at most ~0.03 per sample; a jump to
+        // silence would be up to 0.5.
+        assert!(biggest_step(&out) < 0.04, "{}", biggest_step(&out));
     }
 
     #[test]
