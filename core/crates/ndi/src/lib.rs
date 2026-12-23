@@ -19,6 +19,8 @@ pub use find::{Finder, SourceInfo};
 pub use recv::{AudioBlock, ReceivedVideo, Receiver, ReceiverStats};
 pub use send::{Sender, SenderOptions};
 pub use sink::{NdiAudioSink, ProgramSink, audio_into};
+/// The same sender used for a camera's own feed.
+pub type NdiOutput = ProgramSink;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NdiError {

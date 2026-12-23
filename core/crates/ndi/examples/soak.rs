@@ -15,7 +15,7 @@ use zynko_engine::compositor::CpuCompositorConfig;
 use zynko_engine::{
     Command, Compositor, CpuCompositor, Crop, Engine, EngineConfig, FrameRate, InputId, testsrc,
 };
-use zynko_ndi::{Finder, Ndi, ProgramSink, Receiver};
+use zynko_ndi::{Finder, Ndi, NdiOutput, ProgramSink, Receiver};
 
 fn arg(name: &str) -> Option<String> {
     let args: Vec<String> = std::env::args().collect();
@@ -106,6 +106,15 @@ fn main() {
             }
         }
     }));
+    // --feeds: every camera also goes out as its own NDI source.
+    let feeds = std::env::args().any(|a| a == "--feeds");
+    if feeds {
+        for (n, &id) in inputs.iter().enumerate() {
+            let out = NdiOutput::new(ndi.clone(), &format!("Zynko CAM {}", n + 1), rate)
+                .expect("camera NDI sender");
+            engine.add_input_sink(id, Box::new(out));
+        }
+    }
     engine.command(Command::SetPreview(inputs[0]));
     engine.command(Command::Cut);
     engine.command(Command::SetPreview(inputs[1]));
@@ -163,6 +172,41 @@ fn main() {
         },
     )
     .expect("receiver");
+
+    let cam2_frames = Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let _cam2 = if feeds {
+        let found = Instant::now();
+        let name = loop {
+            if let Some(s) = finder
+                .sources(500)
+                .into_iter()
+                .find(|s| s.name.ends_with("(Zynko CAM 2)"))
+            {
+                break s.name;
+            }
+            assert!(
+                found.elapsed() < Duration::from_secs(10),
+                "CAM 2 never appeared on the network"
+            );
+        };
+        println!("receiving {name}");
+        let count = cam2_frames.clone();
+        Some(
+            Receiver::connect(
+                ndi.clone(),
+                &name,
+                "Zynko Soak Test CAM 2",
+                move |v| {
+                    assert_eq!((v.frame.width, v.frame.height), (1920, 1080));
+                    count.fetch_add(1, Ordering::Relaxed);
+                },
+                |_| {},
+            )
+            .expect("CAM 2 receiver"),
+        )
+    } else {
+        None
+    };
 
     // Mix every 4 s; move the crop on input 2 every frame.
     let start = Instant::now();
@@ -254,6 +298,16 @@ fn main() {
         "Sound: {} blocks mixed, {} late; soundcard gaps {}; {heard_secs:.1} s of sound received in {run_secs:.1} s ({} dropped by NDI); biggest jump between samples {worst_step:.3} (a clean 1 kHz tone at this level is about 0.03)",
         snd.blocks, snd.late_blocks, sound_gaps, rx.dropped_audio_frames
     );
+    let cam2 = cam2_frames.load(Ordering::Relaxed);
+    let feeds_ok = if feeds {
+        let expected_cam = (run_secs - 2.0) * fps;
+        println!(
+            "Camera 2's own NDI feed: {cam2} frames received (about {expected_cam:.0} or more expected)"
+        );
+        cam2 as f64 >= expected_cam
+    } else {
+        true
+    };
     let sound_ok = snd.late_blocks == 0
         && sound_gaps == 0
         && rx.dropped_audio_frames == 0
@@ -263,7 +317,8 @@ fn main() {
         && stats.output_dropped == 0
         && rx.dropped_video_frames == 0
         && late == 0
-        && sound_ok;
+        && sound_ok
+        && feeds_ok;
     println!(
         "{}",
         if ok {

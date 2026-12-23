@@ -110,6 +110,7 @@ enum Msg {
     RemoveInput(InputId),
     SetCrop(InputId, Crop),
     AddSink(Box<dyn VideoSink>),
+    AddInputSink(InputId, Box<dyn VideoSink>),
     OnTally(TallyListener),
     SetRate(FrameRate),
     Stop,
@@ -181,6 +182,14 @@ impl Engine {
         self.post(Msg::AddSink(sink));
     }
 
+    /// Sends one input's own picture, untouched by the switcher, to `sink`
+    /// on every frame of the hub clock: the newest frame, the last one held
+    /// through a dropout, or black once the input is lost. So vMix or OBS
+    /// get every camera as a steady, frame-locked source of its own.
+    pub fn add_input_sink(&self, input: InputId, sink: Box<dyn VideoSink>) {
+        self.post(Msg::AddInputSink(input, sink));
+    }
+
     /// Called on the render thread whenever who is live or next changes.
     pub fn on_tally(&self, listener: impl FnMut(&Tally) + Send + 'static) {
         self.post(Msg::OnTally(Box::new(listener)));
@@ -235,6 +244,8 @@ fn render_loop(
     let mut inputs: Vec<InputId> = Vec::new();
     let mut crops: HashMap<InputId, Crop> = HashMap::new();
     let mut outputs: Vec<Output> = Vec::new();
+    let mut input_outputs: Vec<(InputId, Output)> = Vec::new();
+    let mut black: Option<VideoFrame> = None;
     let mut listeners: Vec<TallyListener> = Vec::new();
     let mut last_tally = Tally::default();
     let mut total_ms = 0.0f64;
@@ -251,6 +262,7 @@ fn render_loop(
                 }
                 Msg::RemoveInput(id) => {
                     inputs.retain(|i| *i != id);
+                    input_outputs.retain(|(i, _)| *i != id);
                     crops.remove(&id);
                     switcher.apply(Command::RemoveInput(id));
                 }
@@ -258,6 +270,7 @@ fn render_loop(
                     crops.insert(id, crop);
                 }
                 Msg::AddSink(sink) => outputs.push(Output::start(sink)),
+                Msg::AddInputSink(id, sink) => input_outputs.push((id, Output::start(sink))),
                 Msg::OnTally(listener) => listeners.push(listener),
                 Msg::SetRate(r) => {
                     clock.set_rate(r);
@@ -274,6 +287,17 @@ fn render_loop(
         for output in &outputs {
             output.offer(&views.program, tick);
         }
+        for (id, output) in &input_outputs {
+            match shared.store.sample(*id, now).frame() {
+                Some(frame) => output.offer(frame, tick),
+                None => {
+                    let (w, h) = (views.program.width, views.program.height);
+                    let slate =
+                        black.get_or_insert_with(|| VideoFrame::solid(w, h, [0, 0, 0, 255]));
+                    output.offer(slate, tick);
+                }
+            }
+        }
         let render_ms = started.elapsed().as_secs_f32() * 1000.0;
 
         {
@@ -286,6 +310,7 @@ fn render_loop(
             stats.avg_render_ms = (total_ms / stats.frames as f64) as f32;
             stats.output_dropped = outputs
                 .iter()
+                .chain(input_outputs.iter().map(|(_, o)| o))
                 .map(|o| o.dropped.load(Ordering::Relaxed))
                 .sum();
         }

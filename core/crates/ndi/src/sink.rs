@@ -8,6 +8,8 @@ use zynko_engine::{FrameRate, Tick, VideoFrame, VideoSink};
 
 use crate::{AudioBlock, Ndi, NdiError, Sender, SenderOptions};
 
+/// A video feed as an NDI source, paced by the hub's frame clock: Program,
+/// or one camera's own feed through `Engine::add_input_sink`.
 pub struct ProgramSink {
     sender: Arc<Sender>,
     rate: FrameRate,

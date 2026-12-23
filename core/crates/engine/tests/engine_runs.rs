@@ -83,3 +83,53 @@ fn renders_on_time_and_finishes_a_mix() {
     let views = engine.latest_views().expect("views published");
     assert!(views.multiview.is_some());
 }
+
+struct Recorder(Arc<Mutex<Vec<(u32, u32, u8)>>>);
+
+impl VideoSink for Recorder {
+    fn send(&mut self, frame: &VideoFrame, _tick: &Tick) {
+        // Record the size and the first pixel's blue byte.
+        self.0
+            .lock()
+            .unwrap()
+            .push((frame.width, frame.height, frame.data[0]));
+    }
+}
+
+#[test]
+fn each_input_has_its_own_steady_output() {
+    let engine = Arc::new(Engine::start(
+        EngineConfig {
+            rate: FrameRate::FPS_30,
+            ..Default::default()
+        },
+        Box::new(CpuCompositor::new(CpuCompositorConfig {
+            program: (320, 180),
+            preview: (160, 90),
+            multiview: None,
+        })),
+    ));
+    let cam = InputId(7);
+    engine.add_input(cam);
+    let got: Arc<Mutex<Vec<(u32, u32, u8)>>> = Arc::default();
+    engine.add_input_sink(cam, Box::new(Recorder(got.clone())));
+    // The camera sends 640x360 at 10 fps for 1 s, then stops.
+    for _ in 0..10 {
+        engine.push_frame(cam, VideoFrame::solid(640, 360, [200, 0, 0, 255]));
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    std::thread::sleep(Duration::from_millis(2500));
+    let frames = got.lock().unwrap().clone();
+    drop(engine);
+    // Sent on every hub frame (about 30 a second for 3.5 s), not at the
+    // camera's 10 fps.
+    assert!(frames.len() > 90, "{} frames", frames.len());
+    let cam_frames = frames.iter().filter(|f| f.0 == 640 && f.2 == 200).count();
+    assert!(
+        cam_frames > 25,
+        "camera picture kept on every tick: {cam_frames}"
+    );
+    // Once the input is lost it carries black, not nothing.
+    let last = frames.last().unwrap();
+    assert_eq!(last.2, 0, "black after the camera is lost");
+}
