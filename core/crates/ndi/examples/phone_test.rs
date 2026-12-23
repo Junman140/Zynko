@@ -4,6 +4,9 @@
 //! source every few seconds and tells the phone when it is live, and
 //! Program goes out over NDI as "Zynko Program" for vMix or OBS.
 //!
+//! The phone's sound goes through the mixer (Preaching preset) and out on
+//! Program with the picture; `--record mix.wav` also records the mix.
+//!
 //! cargo run --release -p zynko-ndi --example phone_test -- --source V2419 --seconds 60
 
 use std::sync::Arc;
@@ -11,11 +14,12 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
+use zynko_audio::{ChannelSettings, Preset, SoundEngine, WavSink};
 use zynko_engine::compositor::CpuCompositorConfig;
 use zynko_engine::{
     Command, CpuCompositor, Engine, EngineConfig, FrameRate, InputId, Tally, testsrc,
 };
-use zynko_ndi::{Finder, Ndi, ProgramSink, Receiver};
+use zynko_ndi::{Finder, Ndi, ProgramSink, Receiver, audio_into};
 
 fn arg(name: &str) -> Option<String> {
     let args: Vec<String> = std::env::args().collect();
@@ -61,9 +65,17 @@ fn main() {
             multiview: Some((1280, 720)),
         })),
     ));
-    engine.add_sink(Box::new(
-        ProgramSink::new(ndi.clone(), "Zynko Program", rate).expect("NDI sender"),
-    ));
+    let program = ProgramSink::new(ndi.clone(), "Zynko Program", rate).expect("NDI sender");
+    let sound = SoundEngine::start(Preset::Preaching);
+    sound.add_sink(Box::new(program.audio()));
+    if let Some(path) = arg("--record") {
+        sound.add_sink(Box::new(
+            WavSink::create(path.as_ref()).expect("recording file"),
+        ));
+        println!("recording the mix to {path}");
+    }
+    engine.add_sink(Box::new(program));
+    let phone_sound = sound.add_input(ChannelSettings::microphone("Phone 1"), 2, 48_000);
 
     let cam = InputId(1);
     engine.add_input(cam);
@@ -82,7 +94,7 @@ fn main() {
                     engine.push_frame(cam, v.frame);
                 }
             },
-            |_| {},
+            audio_into(phone_sound.clone()),
         )
         .expect("receiver"),
     );
@@ -153,6 +165,17 @@ fn main() {
                 s.skipped,
                 s.output_dropped
             );
+            let m = sound.reading();
+            let ch = m.channels.first().copied().unwrap_or_default();
+            println!(
+                "       sound: phone peak {:.0} dB, mix peak {:.0} dB / loudness {:.0} dB, compressing {:.1} dB, buffer {:.0} ms, gaps {}",
+                ch.peak_db,
+                m.master.peak_db,
+                m.master.rms_db,
+                m.compression_db,
+                phone_sound.fill_ms(),
+                phone_sound.underruns()
+            );
             last_received = now;
             next_report += Duration::from_secs(5);
         }
@@ -168,5 +191,14 @@ fn main() {
         s.frames,
         s.skipped,
         s.output_dropped
+    );
+    let st = sound.stats();
+    println!(
+        "Sound: {} blocks mixed, {} started late, phone sound gaps {}, phone audio frames {} ({} dropped by NDI).",
+        st.blocks,
+        st.late_blocks,
+        phone_sound.underruns(),
+        rx.audio_frames,
+        rx.dropped_audio_frames
     );
 }

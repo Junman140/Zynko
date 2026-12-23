@@ -18,7 +18,7 @@ use std::sync::{Arc, OnceLock};
 pub use find::{Finder, SourceInfo};
 pub use recv::{AudioBlock, ReceivedVideo, Receiver, ReceiverStats};
 pub use send::{Sender, SenderOptions};
-pub use sink::ProgramSink;
+pub use sink::{NdiAudioSink, ProgramSink, audio_into};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NdiError {

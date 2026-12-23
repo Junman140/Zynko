@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 libloading = "0.8"
 parking_lot = "0.12"
+zynko-audio = { path = "../audio" }
 zynko-engine = { path = "../engine" }
 
 [features]

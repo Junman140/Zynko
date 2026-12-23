@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use zynko_audio::{ChannelSettings, Preset, SoundEngine};
 use zynko_engine::compositor::CpuCompositorConfig;
 use zynko_engine::{
     Command, Compositor, CpuCompositor, Crop, Engine, EngineConfig, FrameRate, InputId, testsrc,
@@ -32,6 +33,7 @@ fn main() {
         _ => FrameRate::FPS_30,
     };
     let fps = rate.num as f64 / rate.den as f64;
+    start_ref();
     let ndi = Ndi::get().expect("NDI runtime");
     println!("{}; {seconds} s at {fps:.2} fps", ndi.version());
 
@@ -53,7 +55,13 @@ fn main() {
         compositor,
     ));
     let program = ProgramSink::new(ndi.clone(), "Zynko Program", rate).expect("NDI sender");
+    // Sound: a 1 kHz tone from a "soundcard" whose clock runs 200 ppm
+    // fast and delivers 256 samples at a time, mixed and sent on Program.
+    let sound = SoundEngine::start(Preset::Flat);
+    sound.add_sink(Box::new(program.audio()));
     engine.add_sink(Box::new(program));
+    let tone_in = sound.add_input(ChannelSettings::line("Soundcard"), 1, 48_000);
+    let tone_watch = tone_in.clone();
 
     // Four cameras, each sending at the output rate from its own thread.
     let inputs: Vec<InputId> = (1..=4).map(InputId).collect();
@@ -77,6 +85,27 @@ fn main() {
             }
         }));
     }
+    feeders.push(std::thread::spawn({
+        let running = running.clone();
+        move || {
+            let src_rate = 48_000.0 * (1.0 + 200e-6);
+            let chunk = 256usize;
+            let start = Instant::now();
+            let (mut phase, mut sent) = (0.0f64, 0u64);
+            while running.load(Ordering::Relaxed) {
+                let block: Vec<f32> = (0..chunk)
+                    .map(|_| {
+                        phase += 1000.0 / src_rate;
+                        (0.25 * (phase * std::f64::consts::TAU).sin()) as f32
+                    })
+                    .collect();
+                tone_in.push(&[&block]);
+                sent += chunk as u64;
+                let next = start + Duration::from_secs_f64(sent as f64 / src_rate);
+                std::thread::sleep(next.saturating_duration_since(Instant::now()));
+            }
+        }
+    }));
     engine.command(Command::SetPreview(inputs[0]));
     engine.command(Command::Cut);
     engine.command(Command::SetPreview(inputs[1]));
@@ -99,6 +128,8 @@ fn main() {
     };
     println!("receiving {source}");
     let arrivals: Arc<Mutex<Vec<Instant>>> = Arc::default();
+    // (samples received, biggest step between neighbouring samples after 2 s)
+    let heard: Arc<Mutex<(u64, f32, Option<f32>)>> = Arc::new(Mutex::new((0, 0.0, None)));
     let receiver = Receiver::connect(
         ndi.clone(),
         &source,
@@ -110,7 +141,26 @@ fn main() {
                 arrivals.lock().unwrap().push(Instant::now());
             }
         },
-        |_| {},
+        {
+            let heard = heard.clone();
+            move |a| {
+                let mut h = heard.lock().unwrap();
+                if a.sample_rate != 48_000 || a.channels.len() != 2 {
+                    h.1 = f32::INFINITY;
+                    return;
+                }
+                let settled = start_ref().elapsed() > Duration::from_secs(2);
+                for &x in &a.channels[0] {
+                    if let Some(prev) = h.2
+                        && settled
+                    {
+                        h.1 = h.1.max((x - prev).abs());
+                    }
+                    h.2 = Some(x);
+                }
+                h.0 += a.channels[0].len() as u64;
+            }
+        },
     )
     .expect("receiver");
 
@@ -194,21 +244,43 @@ fn main() {
         "Arrivals after the first second: {} of about {expected} expected; {late} gaps longer than two frames; longest gap {worst:.1} ms (one frame is {period:.1} ms)",
         settled.len()
     );
+    let (samples, worst_step, _) = *heard.lock().unwrap();
+    let snd = sound.stats();
+    let heard_secs = samples as f64 / 48_000.0;
+    let run_secs = start.elapsed().as_secs_f64();
+    println!(
+        "Sound: {} blocks mixed, {} late; soundcard gaps {}; {heard_secs:.1} s of sound received in {run_secs:.1} s ({} dropped by NDI); biggest jump between samples {worst_step:.3} (a clean 1 kHz tone at this level is about 0.03)",
+        snd.blocks,
+        snd.late_blocks,
+        tone_watch.underruns(),
+        rx.dropped_audio_frames
+    );
+    let sound_ok = snd.late_blocks == 0
+        && tone_watch.underruns() == 0
+        && rx.dropped_audio_frames == 0
+        && worst_step < 0.06
+        && (run_secs - heard_secs) < 3.0;
     let ok = stats.skipped == 0
         && stats.output_dropped == 0
         && rx.dropped_video_frames == 0
-        && late == 0;
+        && late == 0
+        && sound_ok;
     println!(
         "{}",
         if ok {
-            "PASS: no dropped frames"
+            "PASS: no dropped frames, sound continuous"
         } else {
-            "FAIL: frames were dropped"
+            "FAIL: frames or sound were dropped"
         }
     );
     if !ok {
         std::process::exit(1);
     }
+}
+
+fn start_ref() -> &'static Instant {
+    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    START.get_or_init(Instant::now)
 }
 
 #[cfg(feature = "gpu")]
