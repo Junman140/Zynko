@@ -10,6 +10,7 @@ use std::sync::Arc;
 use rayon::prelude::*;
 
 use crate::InputId;
+use crate::clock::FrameRate;
 use crate::frame::VideoFrame;
 use crate::plan::{Crop, Plan, TileState};
 use crate::store::Sample;
@@ -24,6 +25,9 @@ pub struct RenderedViews {
 
 pub trait Compositor: Send {
     fn render(&mut self, plan: &Plan, source: &dyn Fn(InputId) -> Sample) -> RenderedViews;
+
+    /// Told the output rate at start and whenever it changes.
+    fn set_rate(&mut self, _rate: FrameRate) {}
 }
 
 /// BGRA colours from the Live Dot palette.
@@ -44,24 +48,83 @@ pub struct CpuCompositorConfig {
 
 pub struct CpuCompositor {
     config: CpuCompositorConfig,
+    /// Its own worker threads, fewer than the cores, so NDI's encoders and
+    /// the inputs always have CPU left.
+    pool: Arc<rayon::ThreadPool>,
     program_pool: BufferPool,
     preview_pool: BufferPool,
     multiview_pool: BufferPool,
+    /// Preview and multiview are for people, who don't need more than 30
+    /// pictures a second: above that they are drawn every other frame.
+    secondary_every: u64,
+    frame: u64,
+    last_secondary: Option<(VideoFrame, Option<VideoFrame>)>,
 }
 
 impl CpuCompositor {
+    /// Uses half the cores (at least two).
     pub fn new(config: CpuCompositorConfig) -> Self {
+        let cores = std::thread::available_parallelism().map_or(4, |n| n.get());
+        Self::with_threads(config, (cores / 2).max(2))
+    }
+
+    pub fn with_threads(config: CpuCompositorConfig, threads: usize) -> Self {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads.max(1))
+            .thread_name(|i| format!("zynko-compose-{i}"))
+            .build()
+            .expect("compositor threads start");
         Self {
             config,
+            pool: Arc::new(pool),
             program_pool: BufferPool::default(),
             preview_pool: BufferPool::default(),
             multiview_pool: BufferPool::default(),
+            secondary_every: 1,
+            frame: 0,
+            last_secondary: None,
         }
     }
 }
 
 impl Compositor for CpuCompositor {
     fn render(&mut self, plan: &Plan, source: &dyn Fn(InputId) -> Sample) -> RenderedViews {
+        // Look every input up here, then compose on the compositor's own
+        // threads from that snapshot.
+        let mut samples = std::collections::HashMap::new();
+        let wanted = plan
+            .program
+            .iter()
+            .map(|l| l.input)
+            .chain(plan.preview.map(|l| l.input))
+            .chain(plan.tiles.iter().map(|t| t.input));
+        for id in wanted {
+            samples.entry(id).or_insert_with(|| source(id));
+        }
+        let pool = self.pool.clone();
+        pool.install(|| self.render_here(plan, &samples))
+    }
+
+    fn set_rate(&mut self, rate: FrameRate) {
+        self.secondary_every = if rate.num as f64 / rate.den as f64 > 31.0 {
+            2
+        } else {
+            1
+        };
+    }
+}
+
+impl CpuCompositor {
+    pub fn threads(&self) -> usize {
+        self.pool.current_num_threads()
+    }
+
+    fn render_here(
+        &mut self,
+        plan: &Plan,
+        samples: &std::collections::HashMap<InputId, Sample>,
+    ) -> RenderedViews {
+        let source = |id: InputId| samples.get(&id).cloned().unwrap_or(Sample::Lost);
         let (pw, ph) = self.config.program;
         let mut program = self.program_pool.take(pw, ph);
         {
@@ -85,6 +148,37 @@ impl Compositor for CpuCompositor {
             }
         }
 
+        let draw_secondary = self.secondary_every <= 1
+            || self.frame.is_multiple_of(self.secondary_every)
+            || self.last_secondary.is_none();
+        self.frame += 1;
+        let (preview, multiview) = if draw_secondary {
+            let views = self.render_secondary(plan, &source);
+            self.last_secondary = Some(views.clone());
+            views
+        } else {
+            self.last_secondary
+                .clone()
+                .expect("drawn on an earlier frame")
+        };
+
+        self.program_pool.keep(&program);
+        RenderedViews {
+            program: VideoFrame {
+                width: pw,
+                height: ph,
+                data: program,
+            },
+            preview,
+            multiview,
+        }
+    }
+
+    fn render_secondary(
+        &mut self,
+        plan: &Plan,
+        source: &impl Fn(InputId) -> Sample,
+    ) -> (VideoFrame, Option<VideoFrame>) {
         let (vw, vh) = self.config.preview;
         let mut preview = self.preview_pool.take(vw, vh);
         {
@@ -126,24 +220,18 @@ impl Compositor for CpuCompositor {
             }
         });
 
-        self.program_pool.keep(&program);
         self.preview_pool.keep(&preview);
         if let Some(view) = &multiview {
             self.multiview_pool.keep(&view.data);
         }
-        RenderedViews {
-            program: VideoFrame {
-                width: pw,
-                height: ph,
-                data: program,
-            },
-            preview: VideoFrame {
+        (
+            VideoFrame {
                 width: vw,
                 height: vh,
                 data: preview,
             },
             multiview,
-        }
+        )
     }
 }
 
@@ -155,7 +243,8 @@ pub(crate) struct BufferPool {
 }
 
 impl BufferPool {
-    const SLOTS: usize = 3;
+    // Program can be held by an output thread and by NDI at once.
+    const SLOTS: usize = 4;
 
     pub(crate) fn take(&mut self, w: u32, h: u32) -> Arc<Vec<u8>> {
         let len = w as usize * h as usize * 4;
@@ -468,6 +557,26 @@ mod tests {
             seen |= c.render(&p, &sources).program.data.as_ptr() == first;
         }
         assert!(seen);
+    }
+
+    #[test]
+    fn above_30_fps_preview_and_multiview_are_drawn_every_other_frame() {
+        let mut c = comp(true);
+        c.set_rate(FrameRate::FPS_60);
+        let p = plan(vec![layer(A, 1.0)], 0.0);
+        let a = c.render(&p, &sources);
+        let b = c.render(&p, &sources);
+        let d = c.render(&p, &sources);
+        assert!(Arc::ptr_eq(&a.preview.data, &b.preview.data), "held");
+        assert!(!Arc::ptr_eq(&b.preview.data, &d.preview.data), "redrawn");
+        assert!(
+            !Arc::ptr_eq(&a.program.data, &b.program.data),
+            "program every frame"
+        );
+        c.set_rate(FrameRate::FPS_30);
+        let e = c.render(&p, &sources);
+        let f = c.render(&p, &sources);
+        assert!(!Arc::ptr_eq(&e.preview.data, &f.preview.data));
     }
 
     #[test]

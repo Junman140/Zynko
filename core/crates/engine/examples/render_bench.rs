@@ -25,10 +25,9 @@ fn main() {
     let (mut compositor, name): (Box<dyn Compositor>, String) = if use_gpu {
         gpu(config)
     } else {
-        (
-            Box::new(CpuCompositor::new(config)),
-            format!("CPU compositor ({} threads)", rayon::current_num_threads()),
-        )
+        let cpu = CpuCompositor::new(config);
+        let name = format!("CPU compositor ({} threads)", cpu.threads());
+        (Box::new(cpu), name)
     };
     let mut switcher = Switcher::new();
     switcher.apply(Command::SetPreview(inputs[0]));

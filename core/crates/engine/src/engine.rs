@@ -1,13 +1,16 @@
 //! The engine: one real-time render thread that waits on the frame clock,
 //! applies commands, composes the frame and hands Program to every sink.
-//! Nothing on this thread waits for the UI.
+//! Nothing on this thread waits for the UI, and nothing waits for an output:
+//! each sink runs on its own thread, so a slow NDI encoder or recorder can
+//! drop its own frame without ever delaying Program.
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use crossbeam_channel::{Receiver, Sender, unbounded};
+use crossbeam_channel::{Receiver, Sender, TrySendError, bounded, unbounded};
 use parking_lot::Mutex;
 
 use crate::InputId;
@@ -52,6 +55,53 @@ pub struct EngineStats {
     pub last_render_ms: f32,
     pub max_render_ms: f32,
     pub avg_render_ms: f32,
+    /// Frames an output was still too busy to take, summed over outputs.
+    pub output_dropped: u64,
+}
+
+/// One sink on its own thread, fed one frame at a time.
+struct Output {
+    tx: Option<Sender<(VideoFrame, Tick)>>,
+    dropped: Arc<AtomicU64>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl Output {
+    fn start(mut sink: Box<dyn VideoSink>) -> Self {
+        // One frame waiting is enough: a sink that falls further behind
+        // should skip, not build up delay.
+        let (tx, rx) = bounded::<(VideoFrame, Tick)>(1);
+        let thread = std::thread::Builder::new()
+            .name("zynko-output".into())
+            .spawn(move || {
+                for (frame, tick) in rx {
+                    sink.send(&frame, &tick);
+                }
+            })
+            .expect("output thread starts");
+        Self {
+            tx: Some(tx),
+            dropped: Arc::new(AtomicU64::new(0)),
+            thread: Some(thread),
+        }
+    }
+
+    fn offer(&self, frame: &VideoFrame, tick: Tick) {
+        if let Some(tx) = &self.tx
+            && let Err(TrySendError::Full(_)) = tx.try_send((frame.clone(), tick))
+        {
+            self.dropped.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+impl Drop for Output {
+    fn drop(&mut self) {
+        self.tx.take();
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
 }
 
 enum Msg {
@@ -180,10 +230,11 @@ fn render_loop(
     shared: Arc<Shared>,
 ) {
     let mut clock = FrameClock::new(rate, time);
+    compositor.set_rate(rate);
     let mut switcher = Switcher::new();
     let mut inputs: Vec<InputId> = Vec::new();
     let mut crops: HashMap<InputId, Crop> = HashMap::new();
-    let mut sinks: Vec<Box<dyn VideoSink>> = Vec::new();
+    let mut outputs: Vec<Output> = Vec::new();
     let mut listeners: Vec<TallyListener> = Vec::new();
     let mut last_tally = Tally::default();
     let mut total_ms = 0.0f64;
@@ -206,9 +257,12 @@ fn render_loop(
                 Msg::SetCrop(id, crop) => {
                     crops.insert(id, crop);
                 }
-                Msg::AddSink(sink) => sinks.push(sink),
+                Msg::AddSink(sink) => outputs.push(Output::start(sink)),
                 Msg::OnTally(listener) => listeners.push(listener),
-                Msg::SetRate(r) => clock.set_rate(r),
+                Msg::SetRate(r) => {
+                    clock.set_rate(r);
+                    compositor.set_rate(r);
+                }
                 Msg::Stop => return,
             }
         }
@@ -217,8 +271,8 @@ fn render_loop(
         let now = clock.time().now();
         let plan = Plan::build(&switcher, &inputs, &crops);
         let views = compositor.render(&plan, &|id| shared.store.sample(id, now));
-        for sink in &mut sinks {
-            sink.send(&views.program, &tick);
+        for output in &outputs {
+            output.offer(&views.program, tick);
         }
         let render_ms = started.elapsed().as_secs_f32() * 1000.0;
 
@@ -230,6 +284,10 @@ fn render_loop(
             stats.max_render_ms = stats.max_render_ms.max(render_ms);
             total_ms += render_ms as f64;
             stats.avg_render_ms = (total_ms / stats.frames as f64) as f32;
+            stats.output_dropped = outputs
+                .iter()
+                .map(|o| o.dropped.load(Ordering::Relaxed))
+                .sum();
         }
         *shared.views.lock() = Some(views);
 
