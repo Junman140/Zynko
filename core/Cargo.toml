@@ -9,6 +9,8 @@
 		"crates/tools",
 		"crates/ffi",
 		"crates/tracking",
+		"crates/engine",
+		"crates/ndi",
 	]
 resolver = "2"
 

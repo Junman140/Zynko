@@ -1,0 +1,23 @@
+[package]
+name = "zynko-engine"
+description = "Zynko hub media engine: frame clock, switcher, compositor and outputs on their own real-time thread."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytemuck = { version = "1", features = ["derive"], optional = true }
+crossbeam-channel = "0.5"
+parking_lot = "0.12"
+pollster = { version = "1", optional = true }
+rayon = "1"
+wgpu = { version = "31", optional = true }
+
+[dev-dependencies]
+rayon = "1"
+
+[features]
+default = []
+# GPU compositor (wgpu: D3D12 on Windows, Vulkan on Linux, Metal on macOS).
+gpu = ["dep:wgpu", "dep:pollster", "dep:bytemuck"]
