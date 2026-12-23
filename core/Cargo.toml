@@ -12,6 +12,7 @@
 		"crates/engine",
 		"crates/ndi",
 		"crates/audio",
+		"crates/capture",
 	]
 resolver = "2"
 

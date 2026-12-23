@@ -1,0 +1,17 @@
+[package]
+name = "zynko-capture"
+description = "Wired cameras for the Zynko hub: HDMI/SDI capture cards and webcams, through Media Foundation on Windows."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+zynko-engine = { path = "../engine" }
+nokhwa = { version = "0.10", optional = true, default-features = false, features = ["input-native"] }
+# MJPEG from webcams, decoded in pure Rust.
+zune-jpeg = { version = "0.4", optional = true }
+
+[features]
+default = []
+devices = ["dep:nokhwa", "dep:zune-jpeg"]
