@@ -14,3 +14,8 @@ zynko-engine = { path = "../engine" }
 
 [features]
 gpu = ["zynko-engine/gpu"]
+soundcard = ["zynko-audio/soundcard"]
+
+[[example]]
+name = "desk_test"
+required-features = ["soundcard"]

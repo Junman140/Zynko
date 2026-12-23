@@ -11,6 +11,9 @@ pub mod meter;
 pub mod mixer;
 pub mod preset;
 pub mod resample;
+pub mod route;
+#[cfg(feature = "soundcard")]
+pub mod soundcard;
 pub mod wav;
 
 pub use engine::{AudioSink, SoundEngine, SoundInput, SoundStats};
@@ -18,6 +21,7 @@ pub use meter::{Meter, MeterReading};
 pub use mixer::{ChannelSettings, Mixer, MixerReading};
 pub use preset::Preset;
 pub use resample::DriftBuffer;
+pub use route::{Deinterleaver, Route};
 pub use wav::WavSink;
 
 /// The hub's one sample rate.

@@ -201,6 +201,8 @@ fn main() {
         }
         std::thread::sleep(Duration::from_millis(10));
     }
+    // Read the sound gaps before the test sources stop (stopping them is a gap).
+    let sound_gaps = tone_watch.underruns();
     running.store(false, Ordering::Relaxed);
     for f in feeders {
         f.join().unwrap();
@@ -250,13 +252,10 @@ fn main() {
     let run_secs = start.elapsed().as_secs_f64();
     println!(
         "Sound: {} blocks mixed, {} late; soundcard gaps {}; {heard_secs:.1} s of sound received in {run_secs:.1} s ({} dropped by NDI); biggest jump between samples {worst_step:.3} (a clean 1 kHz tone at this level is about 0.03)",
-        snd.blocks,
-        snd.late_blocks,
-        tone_watch.underruns(),
-        rx.dropped_audio_frames
+        snd.blocks, snd.late_blocks, sound_gaps, rx.dropped_audio_frames
     );
     let sound_ok = snd.late_blocks == 0
-        && tone_watch.underruns() == 0
+        && sound_gaps == 0
         && rx.dropped_audio_frames == 0
         && worst_step < 0.06
         && (run_secs - heard_secs) < 3.0;
