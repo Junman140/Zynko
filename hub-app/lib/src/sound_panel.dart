@@ -64,6 +64,7 @@ class SoundScreen extends StatelessWidget {
                       ]),
                       const SizedBox(height: 16),
                       _Section(
+                        grow: 3,
                         title: 'Sound desk',
                         sub: 'Soundcards and USB audio interfaces. This is the sound that goes out.',
                         action: _AddSoundButton(hub: hub),
@@ -74,16 +75,15 @@ class SoundScreen extends StatelessWidget {
                                     : 'Soundcard input works in the Windows hub. This test build on Linux can\'t open one.',
                               )
                             : _Strips(hub: hub, channels: desk),
-                        grow: 3,
                       ),
                       const SizedBox(height: 14),
                       _Section(
+                        grow: 2,
                         title: 'Camera mics',
                         sub: 'Off by default: camera sound is for talkback. Unmute one only if you need it.',
                         child: cams.isEmpty
                             ? const _Empty('Each camera\'s own mic shows here, muted.')
                             : _Strips(hub: hub, channels: cams),
-                        grow: 2,
                       ),
                     ]),
                   ),
@@ -135,7 +135,7 @@ class _Section extends StatelessWidget {
             Expanded(
                 child: Text(sub,
                     overflow: TextOverflow.ellipsis, style: const TextStyle(color: Z.muted, fontSize: 12))),
-            if (action != null) action!,
+            ?action,
           ]),
           const SizedBox(height: 10),
           Expanded(child: child),
