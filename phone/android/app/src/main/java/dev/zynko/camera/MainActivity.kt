@@ -733,7 +733,9 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                         try { s.release() } catch (_: Exception) {}
                         delay(300)
                         s = createStreamer()
+                        fixStreamRotation(s)
                         streamer = s
+                        sendStatusSoon()
                     }
                     val st = w.stream
                     val mime = if (st.codec == "hevc") MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
