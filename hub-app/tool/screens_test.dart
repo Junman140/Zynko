@@ -12,7 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zynko_hub/src/camera_sheet.dart';
+import 'package:zynko_hub/src/camera_screen.dart';
 import 'package:zynko_hub/src/channel_screen.dart';
 import 'package:zynko_hub/src/controller.dart';
 import 'package:zynko_hub/src/live_screen.dart';
@@ -89,10 +89,21 @@ void main() {
     hub.frozen = true;
     hub.snap = HubSnapshot({
       'name': 'Zynko Hub',
+      'tracking_ready': true,
       'addresses': ['192.168.1.20', '10.110.255.47'],
       'program': {'live': 1, 'next': 2, 'fps': 30, 'black': false, 'frames': 9000},
       'inputs': [
-        {'id': 1, 'name': 'Pulpit', 'kind': 'phone', 'connected': true, 'live': true, 'fps': 30, 'height': 1080, 'battery_percent': 82, 'temperature_c': 36, 'zoom': 1.6, 'zoom_min': 1, 'zoom_max': 10},
+        {'id': 1, 'name': 'Pulpit', 'kind': 'phone', 'connected': true, 'live': true, 'fps': 30, 'height': 1080, 'battery_percent': 82, 'temperature_c': 36, 'zoom': 1.6, 'zoom_min': 1, 'zoom_max': 10,
+          'tracking': {
+            'settings': {'follow': 'person', 'person': 1, 'shot': 'medium', 'movement': 0.3},
+            'people': [
+              {'id': 1, 'label': 'Pastor', 'x': 0.42, 'y': 0.18, 'w': 0.14, 'h': 0.7, 'followed': true},
+              {'id': 2, 'label': '', 'x': 0.72, 'y': 0.25, 'w': 0.12, 'h': 0.6},
+            ],
+            'frame': [0.24, 0.1, 0.5, 0.5],
+            'status': 'Following Pastor',
+            'rate': 8,
+          }},
         {'id': 2, 'name': 'Wide shot', 'kind': 'phone', 'connected': true, 'next': true, 'fps': 30, 'height': 720, 'talking': true},
         {'id': 3, 'name': 'Choir', 'kind': 'phone', 'connected': false, 'fps': 0, 'height': 540},
         {'id': 99, 'name': 'Test pattern', 'kind': 'test_pattern', 'connected': true, 'fps': 30, 'height': 720},
@@ -131,7 +142,7 @@ void main() {
       await t.pump(const Duration(milliseconds: 60));
     }
 
-    showDialog<void>(context: ctx, builder: (_) => CameraSheet(hub: hub, input: 1));
+    _nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => CameraScreen(hub: hub, input: 1)));
     for (var i = 0; i < 8; i++) {
       await t.pump(const Duration(milliseconds: 60));
     }

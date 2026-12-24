@@ -81,6 +81,14 @@ class HubController extends ChangeNotifier {
   void mute(int channel, bool on) => send({'do': 'mute', 'channel': channel, 'on': on});
   void preset(String name) => send({'do': 'preset', 'name': name});
   void masterDb(double db) => send({'do': 'master_db', 'db': db});
+  void track(int input, {required String follow, int? person, String shot = 'auto', double movement = 0.5}) =>
+      send({
+        'do': 'track',
+        'input': input,
+        'set': {'follow': follow, 'person': person, 'shot': shot, 'movement': movement},
+      });
+  void namePerson(int input, int person, String name) =>
+      send({'do': 'name_person', 'input': input, 'person': person, 'name': name});
   void addSource(SourceInfo s) => send({'do': 'add_source', 'kind': s.kind, 'key': s.key});
   void removeInput(int input) => send({'do': 'remove_input', 'input': input});
   void channel(int channel, Map<String, Object?> set) =>

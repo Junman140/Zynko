@@ -1,5 +1,43 @@
 // What the engine reports, read from its JSON snapshot.
 
+class PersonInfo {
+  PersonInfo(Map<String, dynamic> j)
+      : id = j['id'] as int,
+        label = (j['label'] as String?) ?? '',
+        x = ((j['x'] as num?) ?? 0).toDouble(),
+        y = ((j['y'] as num?) ?? 0).toDouble(),
+        w = ((j['w'] as num?) ?? 0).toDouble(),
+        h = ((j['h'] as num?) ?? 0).toDouble(),
+        followed = (j['followed'] as bool?) ?? false,
+        holding = (j['holding'] as bool?) ?? false;
+  final int id;
+  final String label;
+  final double x, y, w, h;
+  final bool followed;
+  final bool holding;
+  String get name => label.isEmpty ? 'Person $id' : label;
+}
+
+class TrackInfo {
+  TrackInfo(Map<String, dynamic> j)
+      : follow = ((j['settings'] as Map?)?['follow'] as String?) ?? 'off',
+        person = (j['settings'] as Map?)?['person'] as int?,
+        shot = ((j['settings'] as Map?)?['shot'] as String?) ?? 'auto',
+        movement = (((j['settings'] as Map?)?['movement'] as num?) ?? 0.5).toDouble(),
+        people = ((j['people'] as List?) ?? []).map((e) => PersonInfo(e as Map<String, dynamic>)).toList(),
+        frame = ((j['frame'] as List?) ?? [0, 0, 1, 1]).map((e) => (e as num).toDouble()).toList(),
+        status = (j['status'] as String?) ?? '',
+        rate = ((j['rate'] as num?) ?? 0).toDouble();
+  final String follow;
+  final int? person;
+  final String shot;
+  final double movement;
+  final List<PersonInfo> people;
+  final List<double> frame;
+  final String status;
+  final double rate;
+}
+
 class InputInfo {
   InputInfo(Map<String, dynamic> j)
       : id = j['id'] as int,
@@ -16,7 +54,9 @@ class InputInfo {
         zoom = ((j['zoom'] as num?) ?? 1).toDouble(),
         zoomMin = ((j['zoom_min'] as num?) ?? 1).toDouble(),
         zoomMax = ((j['zoom_max'] as num?) ?? 1).toDouble(),
-        talking = (j['talking'] as bool?) ?? false;
+        talking = (j['talking'] as bool?) ?? false,
+        tracking = j['tracking'] == null ? null : TrackInfo(j['tracking'] as Map<String, dynamic>);
+  final TrackInfo? tracking;
 
   final int id;
   final String name;
@@ -129,6 +169,7 @@ class HubSnapshot {
             .map((e) => PairInfo(e as Map<String, dynamic>))
             .toList(),
         problems = ((j['problems'] as List?) ?? []).cast<String>(),
+        trackingReady = (j['tracking_ready'] as bool?) ?? false,
         available = ((j['available'] as List?) ?? [])
             .map((e) => SourceInfo(e as Map<String, dynamic>))
             .toList(),
@@ -155,6 +196,7 @@ class HubSnapshot {
   final List<InputInfo> inputs;
   final List<PairInfo> pairing;
   final List<String> problems;
+  final bool trackingReady;
   final List<SourceInfo> available;
   final int? live;
   final int? next;

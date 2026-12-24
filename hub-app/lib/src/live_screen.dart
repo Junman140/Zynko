@@ -6,7 +6,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'camera_sheet.dart';
+import 'camera_screen.dart';
 import 'controller.dart';
 import 'model.dart';
 import 'monitor.dart';
@@ -355,6 +355,18 @@ class _CameraTile extends StatelessWidget {
                       style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
                 ),
               ),
+              if (info.tracking != null && info.tracking!.follow != 'off')
+                Positioned(
+                  left: 8,
+                  bottom: 8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                        color: Z.ink.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(5)),
+                    child: Text('TRACKING · ${info.tracking!.follow.toUpperCase()}',
+                        style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 0.8)),
+                  ),
+                ),
               if (tally != null)
                 Positioned(
                   right: 8,
@@ -388,6 +400,16 @@ class _CameraTile extends StatelessWidget {
                         style: const TextStyle(color: Z.muted, fontSize: 11.5)),
                   ]),
                 ),
+                if (!info.isPhone)
+                  IconButton(
+                    tooltip: 'Camera and tracking',
+                    iconSize: 18,
+                    visualDensity: VisualDensity.compact,
+                    color: Z.muted,
+                    icon: const Icon(Icons.tune),
+                    onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(builder: (_) => CameraScreen(hub: hub, input: info.id))),
+                  ),
                 if (!info.isPhone && info.kind != 'test_pattern')
                   IconButton(
                     tooltip: 'Take this source out',
@@ -410,8 +432,8 @@ class _CameraTile extends StatelessWidget {
                     visualDensity: VisualDensity.compact,
                     color: Z.muted,
                     icon: const Icon(Icons.tune),
-                    onPressed: () => showDialog<void>(
-                        context: context, builder: (_) => CameraSheet(hub: hub, input: info.id)),
+                    onPressed: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(builder: (_) => CameraScreen(hub: hub, input: info.id))),
                   ),
                 ],
               ]),
