@@ -204,8 +204,14 @@ fn unpack(v: u64) -> (u32, u32) {
 }
 
 fn srt_url(c: &StreamConfig) -> String {
+    // tsbpd=0: hand each packet on as soon as it's in order, instead of
+    // replaying it on the phone's own timestamps. Those timestamps are when
+    // the camera took the frame, so any lag while the phone's encoder was
+    // starting got locked in as delay for the whole session (measured at
+    // 0.7 to 1.3 s). Lost packets are still resent; "latency" now only
+    // tells the phone how long it may keep trying.
     let mut url = format!(
-        "srt://0.0.0.0:{}?mode=listener&latency={}&transtype=live",
+        "srt://0.0.0.0:{}?mode=listener&latency={}&transtype=live&tsbpd=0",
         c.port,
         c.latency_ms as u64 * 1000
     );
