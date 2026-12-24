@@ -70,6 +70,7 @@ object Protocol {
         put("height", s.height)
         put("fps", s.fps)
         put("upside_down", s.upsideDown)
+        put("mirrored", s.mirrored)
     }
 }
 
@@ -86,6 +87,8 @@ data class PhoneStatus(
     val fps: Int = 0,
     /** Held the other way round from how the stream started: the hub turns it. */
     val upsideDown: Boolean = false,
+    /** The operator's "Mirror picture" switch: the hub flips to match. */
+    val mirrored: Boolean = false,
 )
 
 data class StreamSettings(
@@ -124,6 +127,7 @@ sealed class HubMsg {
     data class Rejected(val reason: String) : HubMsg()
     data class Tally(val live: Boolean, val next: Boolean) : HubMsg()
     data class Zoom(val ratio: Float) : HubMsg()
+    data class Mirror(val on: Boolean) : HubMsg()
     data class Talk(val on: Boolean) : HubMsg()
     class Voice(val seq: Long, val samples: ShortArray) : HubMsg()
     data object KeyFrame : HubMsg()
@@ -149,6 +153,7 @@ sealed class HubMsg {
                 "rejected" -> Rejected(j.optString("reason"))
                 "tally" -> Tally(j.getBoolean("live"), j.getBoolean("next"))
                 "zoom" -> Zoom(j.getDouble("ratio").toFloat())
+                "mirror" -> Mirror(j.getBoolean("on"))
                 "talk" -> Talk(j.getBoolean("on"))
                 "voice" -> Protocol.decodeVoice(j.getString("pcm"))?.let { Voice(j.optLong("seq"), it) }
                 "key_frame" -> KeyFrame

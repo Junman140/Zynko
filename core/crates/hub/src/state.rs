@@ -70,6 +70,9 @@ pub struct InputState {
     pub zoom_max: f32,
     /// The operator at this camera is holding Talk.
     pub talking: bool,
+    /// The picture is shown mirrored (the camera's mirror switch).
+    #[serde(default)]
+    pub mirrored: bool,
     /// Auto tracking on this camera, when it is on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tracking: Option<crate::tracking::TrackState>,
@@ -159,6 +162,11 @@ pub enum HubCommand {
     Zoom {
         input: u32,
         ratio: f32,
+    },
+    /// The camera's "Mirror picture" switch.
+    Mirror {
+        input: u32,
+        on: bool,
     },
     TalkAll {
         on: bool,

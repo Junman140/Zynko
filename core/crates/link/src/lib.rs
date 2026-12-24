@@ -228,6 +228,12 @@ impl HubLink {
         self.send(device_id, HubMsg::Talk { on })
     }
 
+    /// Mirror one camera's picture or not; the phone applies it to its
+    /// preview and reports it back, and the hub then flips its picture.
+    pub fn set_mirror(&self, device_id: &str, on: bool) -> bool {
+        self.send(device_id, HubMsg::Mirror { on })
+    }
+
     /// Talk to every connected phone at once.
     pub fn set_talk_all(&self, on: bool) {
         for c in self.shared.conns.lock().unwrap().values() {

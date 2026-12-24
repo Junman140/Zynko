@@ -86,6 +86,11 @@ pub struct PhoneStatus {
     /// can't change its stream's rotation while it's sending.)
     #[serde(default)]
     pub upside_down: bool,
+    /// The operator wants this camera's picture mirrored (the selfie feel).
+    /// The phone's own preview already shows it that way; the hub flips the
+    /// picture to match. The stream itself always carries the true view.
+    #[serde(default)]
+    pub mirrored: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -117,6 +122,10 @@ pub enum HubMsg {
     },
     Zoom {
         ratio: f32,
+    },
+    /// Mirror this camera's picture or not (the hub's camera page switch).
+    Mirror {
+        on: bool,
     },
     /// The hub operator is talking to this phone (or to everyone).
     Talk {

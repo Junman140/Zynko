@@ -118,6 +118,15 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
             startStreaming()
             return
         }
+        // Test builds only: the "Mirror picture" switch, for picture checks.
+        if (intent.hasExtra("zynko_front")) {
+            if (intent.getBooleanExtra("zynko_front", false) != useFront) flipCamera()
+            return
+        }
+        if (intent.hasExtra("zynko_mirror")) {
+            setMirrored(intent.getBooleanExtra("zynko_mirror", false))
+            return
+        }
         // Test builds only: jump the zoom, to time the delay to the hub by the
         // sudden change in the picture, whatever the room's light.
         if (intent.hasExtra("zynko_zoom")) {
@@ -640,6 +649,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                 applyTally()
                 if (live && !wasLive) buzz()
             }
+            is HubMsg.Mirror -> setMirrored(msg.on)
             is HubMsg.Zoom -> lifecycleScope.launch {
                 try { cameraSource()?.settings?.zoom?.setZoomRatio(msg.ratio) } catch (_: Exception) {}
             }
@@ -905,6 +915,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                         height = st?.height ?: 0,
                         fps = st?.fps ?: 0,
                         upsideDown = upsideDown,
+                        mirrored = mirrored(),
                     ),
                 ),
             )
@@ -970,12 +981,9 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         row("Lens, focus, exposure, white balance", "Open  ›") { closeSettings(); tray.toggle() }
         row("Picture", if (st != null) "${st.height}p · ${st.fps} fps · set by the hub" else "Set by the hub")
         row("Camera", if (useFront) "Front  ·  switch" else "Back  ·  switch") { closeSettings(); flipCamera() }
-        if (useFront) {
-            row("Mirror front preview", if (prefs.mirrorFrontPreview) "On (this screen only)" else "Off  ·  matches the hub") {
-                prefs.mirrorFrontPreview = !prefs.mirrorFrontPreview
-                applyMirror()
-                closeSettings()
-            }
+        row("Mirror picture", if (mirrored()) "On  ·  writing reads backwards" else "Off") {
+            setMirrored(!mirrored())
+            closeSettings()
         }
         row("Hub", prefs.hubName?.let { "$it  ·  forget" } ?: "Not paired") {
             closeSettings()
@@ -1051,19 +1059,27 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         useFront = !useFront
         lifecycleScope.launch { streamer?.setCameraId(cameraId()) }
         applyMirror()
+        sendStatusSoon()
+    }
+
+    /** The current camera's "Mirror picture" switch. */
+    private fun mirrored(): Boolean = if (useFront) prefs.mirrorFront else prefs.mirrorBack
+
+    private fun setMirrored(on: Boolean) {
+        if (useFront) prefs.mirrorFront = on else prefs.mirrorBack = on
+        applyMirror()
+        sendStatusSoon()
     }
 
     /**
-     * The hub and Program always get the true view, so text reads correctly.
-     * Android mirrors a front camera's preview like a selfie, which makes the
-     * phone's screen the opposite of the hub and turns panning around. Undo
-     * that here so the operator sees what the hub sees, unless they've asked
-     * for a mirrored front preview in settings. The stream itself is never
-     * mirrored.
+     * The stream always carries the true view, so writing reads correctly
+     * unless the operator turns on "Mirror picture", which the hub then
+     * applies to its picture and Program. The phone's own screen shows the
+     * same as the hub: Android already shows a selfie camera mirrored, so
+     * the preview is flipped back only where that differs from the switch.
      */
     private fun applyMirror() {
-        val undoSelfie = useFront && !prefs.mirrorFrontPreview
-        preview.scaleX = if (undoSelfie) -1f else 1f
+        preview.scaleX = if (useFront != mirrored()) -1f else 1f
     }
 
     // ---------- Which way up ----------

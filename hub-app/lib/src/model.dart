@@ -55,6 +55,7 @@ class InputInfo {
         zoomMin = ((j['zoom_min'] as num?) ?? 1).toDouble(),
         zoomMax = ((j['zoom_max'] as num?) ?? 1).toDouble(),
         talking = (j['talking'] as bool?) ?? false,
+        mirrored = (j['mirrored'] as bool?) ?? false,
         tracking = j['tracking'] == null ? null : TrackInfo(j['tracking'] as Map<String, dynamic>);
   final TrackInfo? tracking;
 
@@ -73,6 +74,9 @@ class InputInfo {
   final double zoomMin;
   final double zoomMax;
   final bool talking;
+
+  /// The picture is shown mirrored (the camera's "Mirror picture" switch).
+  final bool mirrored;
 
   bool get isPhone => kind == 'phone';
 

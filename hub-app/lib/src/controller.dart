@@ -75,6 +75,7 @@ class HubController extends ChangeNotifier {
   void accept(String deviceId) => send({'do': 'accept_phone', 'device_id': deviceId});
   void reject(String deviceId) => send({'do': 'reject_phone', 'device_id': deviceId});
   void zoom(int input, double ratio) => send({'do': 'zoom', 'input': input, 'ratio': ratio});
+  void mirror(int input, bool on) => send({'do': 'mirror', 'input': input, 'on': on});
   void talkAll(bool on) => send({'do': 'talk_all', 'on': on});
   void talk(int input, bool on) => send({'do': 'talk', 'input': input, 'on': on});
   void fader(int channel, double db) => send({'do': 'fader', 'channel': channel, 'db': db});

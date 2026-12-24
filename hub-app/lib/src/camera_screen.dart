@@ -305,6 +305,25 @@ class _ControlsState extends State<_Controls> {
           padding: EdgeInsets.only(top: 4, bottom: 8),
           child: Text('This camera has no zoom the hub can change.', style: TextStyle(color: Z.muted, fontSize: 12.5)),
         ),
+      if (info.isPhone) ...[
+        const SizedBox(height: 6),
+        Row(children: [
+          const Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Mirror picture', style: TextStyle(fontWeight: FontWeight.w700)),
+              SizedBox(height: 2),
+              Text('Flips left and right on the phone, here and on Program. Writing reads backwards while it\'s on.',
+                  style: TextStyle(color: Z.muted, fontSize: 12)),
+            ]),
+          ),
+          Switch(
+            value: info.mirrored,
+            activeTrackColor: Z.paper,
+            onChanged: (v) => hub.mirror(info.id, v),
+          ),
+        ]),
+        const SizedBox(height: 8),
+      ],
       if (info.isPhone)
         const Text('Focus, exposure and white balance are set on the phone, in its camera tray (Auto by default).',
             style: TextStyle(color: Z.muted, fontSize: 12)),

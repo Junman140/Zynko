@@ -492,6 +492,7 @@ impl Worker {
                     && let Some(c) = self.cameras.lock().get_mut(&n)
                 {
                     c.stream.set_turned(status.upside_down);
+                    c.stream.set_mirrored(status.mirrored);
                     c.status = Some(status);
                 }
             }
@@ -656,6 +657,11 @@ impl Worker {
             HubCommand::Zoom { input, ratio } => {
                 if let Some(c) = self.cameras.lock().get(&input) {
                     self.link.set_zoom(&c.device_id, ratio);
+                }
+            }
+            HubCommand::Mirror { input, on } => {
+                if let Some(c) = self.cameras.lock().get(&input) {
+                    self.link.set_mirror(&c.device_id, on);
                 }
             }
             HubCommand::TalkAll { on } => {
@@ -931,6 +937,7 @@ impl Worker {
                     zoom_min: st.map(|s| s.zoom_min).unwrap_or(1.0),
                     zoom_max: st.map(|s| s.zoom_max).unwrap_or(1.0),
                     talking: c.talking,
+                    mirrored: c.status.as_ref().is_some_and(|s| s.mirrored),
                     tracking: self.tracking.state(*n),
                 }
             })

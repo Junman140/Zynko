@@ -77,6 +77,8 @@ struct Shared {
     /// Turn every picture a half turn: the phone is held upside down from
     /// how its stream started. Takes effect on the next frame.
     turned: AtomicBool,
+    /// Flip every picture left to right (the operator's mirror switch).
+    mirrored: AtomicBool,
 }
 
 /// A tiny Mutex<Option<Child>> without pulling in a lock crate.
@@ -129,6 +131,7 @@ impl StreamInput {
             child: Default::default(),
             size: AtomicU64::new(pack(config.width, config.height)),
             turned: AtomicBool::new(false),
+            mirrored: AtomicBool::new(false),
         });
         let s = shared.clone();
         let mut on_video: VideoFn = Box::new(on_video);
@@ -165,6 +168,11 @@ impl StreamInput {
     /// Turn the picture a half turn from the next frame on, with no restart.
     pub fn set_turned(&self, on: bool) {
         self.shared.turned.store(on, Ordering::Relaxed);
+    }
+
+    /// Flip the picture left to right from the next frame on, no restart.
+    pub fn set_mirrored(&self, on: bool) {
+        self.shared.mirrored.store(on, Ordering::Relaxed);
     }
 
     pub fn stats(&self) -> StreamStats {
@@ -340,9 +348,12 @@ fn run_session(
             s.connected.store(true, Ordering::Relaxed);
         }
         s.video.fetch_add(1, Ordering::Relaxed);
-        if s.turned.load(Ordering::Relaxed) {
-            turn_half(&mut data);
-        }
+        orient(
+            &mut data,
+            c.width as usize,
+            s.turned.load(Ordering::Relaxed),
+            s.mirrored.load(Ordering::Relaxed),
+        );
         if let Some(f) = VideoFrame::from_bgra(c.width, c.height, data) {
             on_video(f);
         }
@@ -376,6 +387,35 @@ mod tests {
     }
 }
 
+/// Turns and mirrors a BGRA picture in place. A half turn and a mirror
+/// together are just an upside-down flip.
+fn orient(data: &mut [u8], width: usize, turned: bool, mirrored: bool) {
+    match (turned, mirrored) {
+        (false, false) => {}
+        (true, false) => turn_half(data),
+        (false, true) => mirror_rows(data, width),
+        (true, true) => {
+            turn_half(data);
+            mirror_rows(data, width);
+        }
+    }
+}
+
+/// Flips each row of a BGRA picture left to right, in place.
+fn mirror_rows(data: &mut [u8], width: usize) {
+    if width == 0 {
+        return;
+    }
+    for row in data.chunks_exact_mut(width * 4) {
+        for i in 0..width / 2 {
+            let j = width - 1 - i;
+            for k in 0..4 {
+                row.swap(i * 4 + k, j * 4 + k);
+            }
+        }
+    }
+}
+
 /// Turns a BGRA picture a half turn in place: the last pixel becomes the
 /// first. Upside down and left-right at once, which is exactly a phone held
 /// the other way round.
@@ -396,5 +436,21 @@ mod turn_tests {
         let mut d: Vec<u8> = (0..12).collect(); // 3 pixels
         super::turn_half(&mut d);
         assert_eq!(d, vec![8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn mirror_flips_each_row() {
+        // 2x2 picture: pixels a b / c d, one byte each repeated 4 times.
+        let px = |v: u8| [v; 4];
+        let mut d: Vec<u8> = [px(1), px(2), px(3), px(4)].concat();
+        super::mirror_rows(&mut d, 2);
+        assert_eq!(d, [px(2), px(1), px(4), px(3)].concat());
+        let mut d: Vec<u8> = [px(1), px(2), px(3), px(4)].concat();
+        super::orient(&mut d, 2, true, true);
+        assert_eq!(
+            d,
+            [px(3), px(4), px(1), px(2)].concat(),
+            "turned + mirrored = upside down"
+        );
     }
 }

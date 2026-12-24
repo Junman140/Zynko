@@ -40,12 +40,17 @@ class Prefs(context: Context) {
         set(v) = p.edit().putInt("last_port", v).apply()
 
     /**
-     * Show the front camera's preview mirrored, like a selfie. Off by default
-     * so the phone matches the hub; the stream is never mirrored.
+     * "Mirror picture" for each camera: the selfie camera starts mirrored,
+     * as people expect when they face it; back cameras start true. The
+     * phone's preview, the hub and Program all follow it.
      */
-    var mirrorFrontPreview: Boolean
-        get() = p.getBoolean("mirror_front_preview", false)
-        set(v) = p.edit().putBoolean("mirror_front_preview", v).apply()
+    var mirrorFront: Boolean
+        get() = p.getBoolean("mirror_front", true)
+        set(v) = p.edit().putBoolean("mirror_front", v).apply()
+
+    var mirrorBack: Boolean
+        get() = p.getBoolean("mirror_back", false)
+        set(v) = p.edit().putBoolean("mirror_back", v).apply()
 
     /** The first-launch screen has been shown. */
     var welcomed: Boolean
