@@ -20,5 +20,10 @@ zynko-pairing = { path = "../pairing" }
 zynko-stream-in = { path = "../stream-in" }
 zynko-tracking = { path = "../tracking", features = ["onnx"] }
 
+# The sound desk comes in through a soundcard. WASAPI and Core Audio need
+# nothing extra to build; Linux would need ALSA's headers, so it waits.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+zynko-audio = { path = "../audio", features = ["soundcard"] }
+
 [features]
 gpu = ["zynko-engine/gpu", "zynko-ndi/gpu"]

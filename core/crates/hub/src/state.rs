@@ -19,6 +19,10 @@ pub struct HubState {
     pub available: Vec<AvailableSource>,
     /// The person model for auto tracking was found.
     pub tracking_ready: bool,
+    /// Soundcards and USB audio interfaces this computer offers.
+    pub sound_devices: Vec<crate::soundcards::SoundDevice>,
+    /// This build can open a soundcard (Windows and macOS).
+    pub soundcard_supported: bool,
     /// Plain-words problems to show, newest last (for example a missing
     /// NDI runtime or FFmpeg).
     pub problems: Vec<String>,
@@ -107,6 +111,9 @@ pub struct ChannelState {
     pub name: String,
     /// The camera this sound comes from, if any.
     pub input: Option<u32>,
+    /// "desk" for a soundcard (the sound that goes out), "camera" for a
+    /// camera's own mic (off by default: cameras are for talkback).
+    pub source: String,
     pub fader_db: f32,
     pub mute: bool,
     pub gain_db: f32,
@@ -172,6 +179,15 @@ pub enum HubCommand {
         db: f32,
     },
     /// Add a capture card, webcam or NDI source from `available`.
+    /// Feed a soundcard into the mixer.
+    AddSoundcard {
+        name: String,
+        #[serde(default)]
+        layout: crate::soundcards::Layout,
+    },
+    RemoveSoundcard {
+        name: String,
+    },
     AddSource {
         kind: InputKind,
         key: String,

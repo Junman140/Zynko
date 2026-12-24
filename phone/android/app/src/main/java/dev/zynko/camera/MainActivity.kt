@@ -116,7 +116,12 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
     private fun buildUi() {
         val root = FrameLayout(this).apply { setBackgroundColor(Palette.INK) }
         preview = PreviewView(this).apply { enableZoomOnPinch = true }
-        root.addView(preview, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // The picture is 16:9 on the hub, so show exactly that here: a wider
+        // phone screen gets dark bars at the sides instead of a cropped view.
+        val frame = AspectFrame(this, 16f / 9f).apply {
+            addView(preview, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+        root.addView(frame, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER))
         border = TallyBorder(this)
         root.addView(border, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
 
@@ -413,6 +418,29 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
     /** This streamer has sent a picture before; restarting it in place stalls on some phones. */
     private var streamedOnce = false
 
+    /**
+     * The 16:9 size to encode at for a picture of [height] lines: one the
+     * camera itself outputs, so its picture is never squeezed. A camera
+     * that has no such size (many have no 640x360) gives a size it does
+     * have, scaled down by the encoder's bitrate instead.
+     */
+    private fun cameraSize(width: Int, height: Int): Size {
+        val sizes = try {
+            cameraManager.getCameraCharacteristics(cameraId())
+                .get(android.hardware.camera2.CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+                ?.getOutputSizes(android.graphics.SurfaceTexture::class.java)
+                ?.toList()
+                .orEmpty()
+        } catch (_: Exception) {
+            emptyList()
+        }
+        val wide = sizes.filter { kotlin.math.abs(it.width * 9 - it.height * 16) <= it.height / 50 }
+        if (wide.isEmpty()) return Size(width, height)
+        if (wide.any { it.width == width && it.height == height }) return Size(width, height)
+        return wide.filter { it.height >= height }.minByOrNull { it.height }
+            ?: wide.maxBy { it.height }
+    }
+
     private fun cameraId(): String {
         val m = cameraManager
         val list = if (useFront) m.frontCameras else m.backCameras
@@ -605,7 +633,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                         VideoConfig(
                             mimeType = mime,
                             startBitrate = st.bitrateKbps * 1000,
-                            resolution = Size(st.width, st.height),
+                            resolution = cameraSize(st.width, st.height),
                             fps = st.fps,
                             gopDurationInS = st.keyFrameS.toFloat(),
                         ),

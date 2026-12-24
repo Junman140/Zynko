@@ -6,6 +6,7 @@
 //! few things that need an answer, such as a phone asking to pair.
 
 pub mod channel;
+pub mod soundcards;
 pub mod sources;
 pub mod state;
 pub mod thumbs;
@@ -50,6 +51,14 @@ pub enum Picture {
 }
 
 type Thumbs = Arc<Mutex<HashMap<Picture, ThumbSlot>>>;
+
+/// A camera's sound as a mixer channel: muted until someone turns it on.
+fn camera_mic(name: &str) -> ChannelSettings {
+    ChannelSettings {
+        mute: true,
+        ..ChannelSettings::line(name)
+    }
+}
 
 fn thumb_sink(thumbs: &Thumbs, which: Picture, fps: u32) -> ThumbSink {
     let slot = thumbs.lock().entry(which).or_default().clone();
@@ -318,6 +327,9 @@ impl Hub {
             extras,
             lookout,
             tracking: tracking::Tracking::new(tracking::find_model(&config_dir), config_program),
+            cards: Vec::new(),
+            sound_devices: Vec::new(),
+            devices_checked: None,
         };
         let worker = std::thread::Builder::new()
             .name("zynko-hub".into())
@@ -404,6 +416,9 @@ struct Worker {
     extras: Arc<Mutex<HashMap<u32, ExtraInput>>>,
     lookout: LookOut,
     tracking: tracking::Tracking,
+    cards: Vec<soundcards::OpenCard>,
+    sound_devices: Vec<soundcards::SoundDevice>,
+    devices_checked: Option<Instant>,
 }
 
 impl Worker {
@@ -415,6 +430,13 @@ impl Worker {
             }
             while let Ok(c) = self.commands.try_recv() {
                 self.on_command(c);
+            }
+            if self
+                .devices_checked
+                .is_none_or(|t| t.elapsed() >= Duration::from_secs(5))
+            {
+                self.devices_checked = Some(Instant::now());
+                self.sound_devices = soundcards::list();
             }
             if Instant::now() >= next_measure {
                 self.measure();
@@ -533,12 +555,11 @@ impl Worker {
         if let Some(old) = self.cameras.lock().remove(&camera) {
             self.sound.remove_input(old.sound.id());
         }
-        let snd = self.sound.add_input_buffered(
-            ChannelSettings::microphone(&name),
-            2,
-            48_000,
-            NETWORK_BUFFER_MS,
-        );
+        // A camera's own mic is for talkback: it starts muted, so Program
+        // carries the sound desk only unless someone turns it on.
+        let snd = self
+            .sound
+            .add_input_buffered(camera_mic(&name), 2, 48_000, NETWORK_BUFFER_MS);
         let s = &self.config.stream;
         let started = StreamInput::listen(
             StreamConfig {
@@ -654,6 +675,23 @@ impl Worker {
                 name,
             } => self.tracking.rename(input, person, name),
             HubCommand::AddSource { kind, key } => self.add_source(kind, key),
+            HubCommand::AddSoundcard { name, layout } => {
+                if self.cards.iter().any(|c| c.name == name) {
+                    return;
+                }
+                match soundcards::open(&self.sound, &name, layout) {
+                    Ok(card) => self.cards.push(card),
+                    Err(e) => self.problem(e),
+                }
+            }
+            HubCommand::RemoveSoundcard { name } => {
+                if let Some(i) = self.cards.iter().position(|c| c.name == name) {
+                    let card = self.cards.remove(i);
+                    for id in &card.channels {
+                        self.sound.remove_input(*id);
+                    }
+                }
+            }
             HubCommand::RemoveInput { input } => self.remove_extra(input),
             HubCommand::Channel { channel, set } => {
                 self.change_channel(channel, |s| channel::apply(s, &set))
@@ -725,12 +763,9 @@ impl Worker {
                 }
             }
             InputKind::Ndi => {
-                let snd = self.sound.add_input_buffered(
-                    ChannelSettings::line(&name),
-                    2,
-                    48_000,
-                    NETWORK_BUFFER_MS,
-                );
+                let snd =
+                    self.sound
+                        .add_input_buffered(camera_mic(&name), 2, 48_000, NETWORK_BUFFER_MS);
                 let on_frame = on_frame;
                 match zynko_ndi::Receiver::connect(
                     self.ndi.clone(),
@@ -929,8 +964,10 @@ impl Worker {
             .zip(reading.channels.iter())
             .map(|(id, m)| {
                 let s = self.sound.channel(*id);
+                let desk = self.cards.iter().any(|c| c.channels.contains(id));
                 ChannelState {
                     id: *id,
+                    source: if desk { "desk" } else { "camera" }.into(),
                     name: s.as_ref().map(|s| s.name.clone()).unwrap_or_default(),
                     input: cams
                         .iter()
@@ -966,6 +1003,15 @@ impl Worker {
         st.inputs = inputs;
         st.pairing = self.pending.clone();
         st.tracking_ready = self.tracking.has_model();
+        st.soundcard_supported = soundcards::SUPPORTED;
+        st.sound_devices = self
+            .sound_devices
+            .iter()
+            .map(|d| soundcards::SoundDevice {
+                in_use: self.cards.iter().any(|c| c.name == d.name),
+                ..d.clone()
+            })
+            .collect();
         let added: Vec<(InputKind, String)> = self
             .extras
             .lock()
