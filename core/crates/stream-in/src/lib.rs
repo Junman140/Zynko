@@ -83,9 +83,11 @@ mod parking_lot_free {
         pub fn set(&self, c: Option<Child>) {
             *self.0.lock().unwrap() = c;
         }
+        /// Stops FFmpeg and reaps it, so no finished process is left behind.
         pub fn kill(&self) {
             if let Some(c) = self.0.lock().unwrap().as_mut() {
                 let _ = c.kill();
+                let _ = c.wait();
             }
         }
     }

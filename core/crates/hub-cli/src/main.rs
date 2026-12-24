@@ -346,6 +346,8 @@ fn main() {
     let mut mic: Option<Child> = None;
     let mut speaker: Option<(Child, ChildStdin)> = None;
     let mut heard: HashMap<String, (f32, u32)> = HashMap::new();
+    // Each camera's NDI output is made once and kept across reconnects.
+    let mut camera_outputs = std::collections::HashSet::new();
     let start = Instant::now();
     let mut next_report = start + Duration::from_secs(5);
     let mut next_switch = switch.map(|s| start + Duration::from_secs(s));
@@ -387,9 +389,15 @@ fn main() {
                 } => {
                     let input = InputId(camera);
                     engine.add_input(input);
-                    match ProgramSink::new(ndi.clone(), &format!("Zynko CAM {camera}"), rate) {
-                        Ok(out) => engine.add_input_sink(input, Box::new(out)),
-                        Err(e) => eprintln!("CAM {camera} NDI output: {e:?}"),
+                    if camera_outputs.insert(camera) {
+                        match ProgramSink::new(ndi.clone(), &format!("Zynko CAM {camera}"), rate) {
+                            Ok(out) => engine.add_input_sink(input, Box::new(out)),
+                            Err(e) => eprintln!("CAM {camera} NDI output: {e:?}"),
+                        }
+                    }
+                    // A phone that comes back replaces its old stream.
+                    if let Some(old) = cameras.lock().remove(&camera) {
+                        sound.remove_input(old.sound.id());
                     }
                     let snd = sound.add_input(ChannelSettings::microphone(&name), 2, 48_000);
                     let input_stream = StreamInput::listen(
