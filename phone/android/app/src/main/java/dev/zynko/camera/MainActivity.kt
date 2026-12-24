@@ -325,22 +325,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
     private fun onPermissions() {
         lifecycleScope.launch {
             try {
-                val cam = cameraId()
-                // Raw microphone: no noise suppression or echo cancelling,
-                // which spoil music and cost the phone time.
-                val s = cameraSingleStreamer(
-                    this@MainActivity,
-                    cam,
-                    audioSourceFactory = MicrophoneSourceFactory(MediaRecorder.AudioSource.MIC, emptySet()),
-                )
-                streamer = s
-                tray.findLenses(cam)
-                preview.setVideoSourceProvider(s)
-                preview.setZoomListener(object : io.github.thibaultbee.streampack.core.elements.sources.video.camera.CameraSettings.Zoom.OnZoomChangedListener {
-                    override fun onZoomChanged(zoomRatio: Float) {
-                        main.post { zoomChip.text = "%.1f×  ▾".format(zoomRatio) }
-                    }
-                })
+                streamer = createStreamer()
             } catch (e: Exception) {
                 showCard("The camera didn't start", e.message ?: "Close other camera apps and try again.", "Try again" to { onPermissions() })
                 return@launch
@@ -348,6 +333,31 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
             connectToHub()
         }
     }
+
+    /** A streamer whose picture is not yet sent anywhere: camera, mic and preview. */
+    @SuppressLint("MissingPermission")
+    private suspend fun createStreamer(): SingleStreamer {
+        val cam = cameraId()
+        // Raw microphone: no noise suppression or echo cancelling, which
+        // spoil music and cost the phone time.
+        val s = cameraSingleStreamer(
+            this@MainActivity,
+            cam,
+            audioSourceFactory = MicrophoneSourceFactory(MediaRecorder.AudioSource.MIC, emptySet()),
+        )
+        tray.findLenses(cam)
+        preview.setVideoSourceProvider(s)
+        preview.setZoomListener(object : io.github.thibaultbee.streampack.core.elements.sources.video.camera.CameraSettings.Zoom.OnZoomChangedListener {
+            override fun onZoomChanged(zoomRatio: Float) {
+                main.post { zoomChip.text = "%.1f×  ▾".format(zoomRatio) }
+            }
+        })
+        streamedOnce = false
+        return s
+    }
+
+    /** This streamer has sent a picture before; restarting it in place stalls on some phones. */
+    private var streamedOnce = false
 
     private fun cameraId(): String {
         val m = cameraManager
@@ -505,16 +515,27 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
     private fun startStreaming() {
         val w = welcome ?: return
         val host = hubHost ?: return
-        val s = streamer ?: return
+        if (streamer == null) return
         streamJob?.cancel()
+        // The old streamer stops on purpose here; don't treat that as a drop.
+        watchJob?.cancel()
         streamJob = lifecycleScope.launch {
             try {
                 streamLock.withLock {
-                    // Start clean: close any earlier link to the hub.
-                    try {
-                        if (s.isStreamingFlow.value) s.stopStream()
-                        s.close()
-                    } catch (_: Exception) {}
+                    // Start clean. A streamer that has already sent a
+                    // picture is replaced with a new one, because stopping
+                    // and starting it again stalls the encoder on some
+                    // phones (seen on a vivo).
+                    var s = streamer ?: return@withLock
+                    if (streamedOnce) {
+                        try {
+                            if (s.isStreamingFlow.value) s.stopStream()
+                            s.close()
+                        } catch (_: Exception) {}
+                        try { s.release() } catch (_: Exception) {}
+                        s = createStreamer()
+                        streamer = s
+                    }
                     val st = w.stream
                     val mime = if (st.codec == "hevc") MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
                     s.setConfig(
@@ -529,6 +550,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                     )
                     s.open(SrtMediaDescriptor(host = host, port = w.srtPort, passPhrase = w.srtPassphrase, latency = 120))
                     s.startStream()
+                    streamedOnce = true
                 }
                 setDot(Palette.NEXT)
                 val st = w.stream
