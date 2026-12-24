@@ -118,6 +118,21 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
             startStreaming()
             return
         }
+        // Test builds only: jump the zoom, to time the delay to the hub by the
+        // sudden change in the picture, whatever the room's light.
+        if (intent.hasExtra("zynko_zoom")) {
+            val r = intent.getFloatExtra("zynko_zoom", 1f)
+            lifecycleScope.launch {
+                val t0 = System.currentTimeMillis()
+                try {
+                    cameraSource()?.settings?.zoom?.setZoomRatio(r)
+                    android.util.Log.i("ZynkoFlash", "zoom $r $t0 ${System.currentTimeMillis()}")
+                } catch (e: Exception) {
+                    android.util.Log.w("ZynkoFlash", "zoom failed: $e")
+                }
+            }
+            return
+        }
         // Test builds only: the back camera's light, on or off, to light the
         // room for picture checks and to time the delay with the back camera.
         if (intent.hasExtra("zynko_torch")) {
