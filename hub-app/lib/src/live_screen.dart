@@ -95,15 +95,13 @@ class _LiveScreenState extends State<LiveScreen> {
               _TopBar(
                 snap: s,
                 onAdd: _openPairing,
+                onSound: () => Navigator.of(context)
+                    .push(MaterialPageRoute<void>(builder: (_) => SoundScreen(hub: hub))),
                 onOutputs: () => showDialog<void>(
                     context: context, builder: (_) => OutputsSheet(snap: s)),
               ),
               Expanded(
-                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Expanded(child: _SwitcherArea(hub: hub, onAdd: _openPairing)),
-                  Container(width: 1, color: Z.line),
-                  SizedBox(width: 380, child: SoundPanel(hub: hub)),
-                ]),
+                child: _SwitcherArea(hub: hub, onAdd: _openPairing),
               ),
             ]),
             floatingActionButton: hub.notes.isEmpty
@@ -121,10 +119,11 @@ class _LiveScreenState extends State<LiveScreen> {
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.snap, required this.onAdd, required this.onOutputs});
+  const _TopBar({required this.snap, required this.onAdd, required this.onOutputs, required this.onSound});
   final HubSnapshot snap;
   final VoidCallback onAdd;
   final VoidCallback onOutputs;
+  final VoidCallback onSound;
 
   @override
   Widget build(BuildContext context) {
@@ -172,6 +171,27 @@ class _TopBar extends StatelessWidget {
                 onTap: onAdd),
           ),
         _Button(label: 'Add camera', icon: Icons.add, onTap: onAdd, primary: true),
+        const SizedBox(width: 8),
+        Tooltip(
+          message: 'The sound mixer, sound desk and talkback',
+          child: InkWell(
+            onTap: onSound,
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              height: 38,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                  color: Z.raised, borderRadius: BorderRadius.circular(8), border: Border.all(color: Z.lineStrong)),
+              child: Row(children: [
+                const Icon(Icons.graphic_eq, size: 18),
+                const SizedBox(width: 8),
+                const Text('Sound mixer', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                const SizedBox(width: 10),
+                ProgramMeter(snap: snap),
+              ]),
+            ),
+          ),
+        ),
         const SizedBox(width: 8),
         _Button(label: 'Outputs', icon: Icons.output, onTap: onOutputs),
       ]),
@@ -400,14 +420,10 @@ class _CameraTile extends StatelessWidget {
                         style: const TextStyle(color: Z.muted, fontSize: 11.5)),
                   ]),
                 ),
-                if (!info.isPhone)
-                  IconButton(
-                    tooltip: 'Camera and tracking',
-                    iconSize: 18,
-                    visualDensity: VisualDensity.compact,
-                    color: Z.muted,
-                    icon: const Icon(Icons.tune),
-                    onPressed: () => Navigator.of(context).push(
+                if (info.kind != 'test_pattern')
+                  _TrackButton(
+                    on: (info.tracking?.follow ?? 'off') != 'off',
+                    onTap: () => Navigator.of(context).push(
                         MaterialPageRoute<void>(builder: (_) => CameraScreen(hub: hub, input: info.id))),
                   ),
                 if (!info.isPhone && info.kind != 'test_pattern')
@@ -425,15 +441,6 @@ class _CameraTile extends StatelessWidget {
                     selected: info.talking,
                     onDown: () => hub.talk(info.id, true),
                     onUp: () => hub.talk(info.id, false),
-                  ),
-                  IconButton(
-                    tooltip: 'Camera settings',
-                    iconSize: 18,
-                    visualDensity: VisualDensity.compact,
-                    color: Z.muted,
-                    icon: const Icon(Icons.tune),
-                    onPressed: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(builder: (_) => CameraScreen(hub: hub, input: info.id))),
                   ),
                 ],
               ]),
@@ -573,6 +580,38 @@ class _Button extends StatelessWidget {
 }
 
 /// Hold to talk: talks while pressed.
+/// Opens the camera's tracking and picture page; reads "Tracking" while on.
+class _TrackButton extends StatelessWidget {
+  const _TrackButton({required this.on, required this.onTap});
+  final bool on;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 6),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        child: Container(
+          height: 26,
+          padding: const EdgeInsets.symmetric(horizontal: 9),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+              color: on ? Z.next : Z.raised,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: on ? Z.next : Z.lineStrong)),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.center_focus_strong, size: 14, color: on ? Z.ink : Z.paper),
+            const SizedBox(width: 5),
+            Text(on ? 'Tracking' : 'Auto track',
+                style: TextStyle(color: on ? Z.ink : Z.paper, fontSize: 11.5, fontWeight: FontWeight.w700)),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 class _SmallButton extends StatelessWidget {
   const _SmallButton({required this.label, required this.selected, required this.onDown, required this.onUp});
   final String label;

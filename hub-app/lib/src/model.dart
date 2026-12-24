@@ -124,6 +124,7 @@ class ChannelInfo {
       : id = j['id'] as int,
         name = (j['name'] as String?) ?? '',
         input = j['input'] as int?,
+        source = (j['source'] as String?) ?? 'camera',
         faderDb = ((j['fader_db'] as num?) ?? 0).toDouble(),
         mute = (j['mute'] as bool?) ?? false,
         peakDb = ((j['peak_db'] as num?) ?? -120).toDouble(),
@@ -150,11 +151,29 @@ class ChannelInfo {
   final int id;
   final String name;
   final int? input;
+
+  /// 'desk' (a soundcard: the sound that goes out) or 'camera'.
+  final String source;
+  bool get isDesk => source == 'desk';
   final double faderDb;
   final bool mute;
   final double peakDb;
   final double rmsDb;
   final bool clipped;
+}
+
+class SoundDeviceInfo {
+  SoundDeviceInfo(Map<String, dynamic> j)
+      : name = (j['name'] as String?) ?? '',
+        channels = (j['channels'] as int?) ?? 2,
+        sampleRate = (j['sample_rate'] as int?) ?? 48000,
+        isDefault = (j['is_default'] as bool?) ?? false,
+        inUse = (j['in_use'] as bool?) ?? false;
+  final String name;
+  final int channels;
+  final int sampleRate;
+  final bool isDefault;
+  final bool inUse;
 }
 
 class HubSnapshot {
@@ -170,6 +189,10 @@ class HubSnapshot {
             .toList(),
         problems = ((j['problems'] as List?) ?? []).cast<String>(),
         trackingReady = (j['tracking_ready'] as bool?) ?? false,
+        soundcardSupported = (j['soundcard_supported'] as bool?) ?? false,
+        soundDevices = ((j['sound_devices'] as List?) ?? [])
+            .map((e) => SoundDeviceInfo(e as Map<String, dynamic>))
+            .toList(),
         available = ((j['available'] as List?) ?? [])
             .map((e) => SourceInfo(e as Map<String, dynamic>))
             .toList(),
@@ -197,6 +220,8 @@ class HubSnapshot {
   final List<PairInfo> pairing;
   final List<String> problems;
   final bool trackingReady;
+  final bool soundcardSupported;
+  final List<SoundDeviceInfo> soundDevices;
   final List<SourceInfo> available;
   final int? live;
   final int? next;

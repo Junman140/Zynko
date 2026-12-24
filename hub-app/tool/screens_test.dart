@@ -20,6 +20,7 @@ import 'package:zynko_hub/src/model.dart';
 import 'package:zynko_hub/src/native.dart';
 import 'package:zynko_hub/src/outputs_sheet.dart';
 import 'package:zynko_hub/src/pair_sheet.dart';
+import 'package:zynko_hub/src/sound_panel.dart';
 import 'package:zynko_hub/src/theme.dart';
 
 Future<void> _loadFonts() async {
@@ -90,6 +91,11 @@ void main() {
     hub.snap = HubSnapshot({
       'name': 'Zynko Hub',
       'tracking_ready': true,
+      'soundcard_supported': true,
+      'sound_devices': [
+        {'name': 'Line In (2- USB Audio CODEC )', 'channels': 2, 'sample_rate': 48000, 'in_use': true},
+        {'name': 'Behringer UMC404HD', 'channels': 4, 'sample_rate': 48000},
+      ],
       'addresses': ['192.168.1.20', '10.110.255.47'],
       'program': {'live': 1, 'next': 2, 'fps': 30, 'black': false, 'frames': 9000},
       'inputs': [
@@ -121,9 +127,9 @@ void main() {
         'master_peak_db': -9,
         'master_rms_db': -18,
         'channels': [
-          {'id': 1, 'name': 'Pulpit', 'input': 1, 'fader_db': -2, 'peak_db': -8, 'high_pass_hz': 100, 'leveller': true, 'low_db': -2, 'mid_db': 1.5, 'mid_hz': 3000, 'delay_ms': 120},
-          {'id': 2, 'name': 'Wide shot', 'input': 2, 'fader_db': -12, 'peak_db': -30},
-          {'id': 3, 'name': 'Choir', 'input': 3, 'fader_db': -6, 'mute': true, 'peak_db': -20},
+          {'id': 1, 'name': 'USB Audio CODEC 1-2', 'source': 'desk', 'fader_db': -2, 'peak_db': -8, 'high_pass_hz': 100, 'leveller': true, 'low_db': -2, 'mid_db': 1.5, 'mid_hz': 3000, 'delay_ms': 120},
+          {'id': 2, 'name': 'Pulpit', 'input': 1, 'source': 'camera', 'fader_db': 0, 'mute': true, 'peak_db': -30},
+          {'id': 3, 'name': 'Wide shot', 'input': 2, 'source': 'camera', 'fader_db': 0, 'mute': true, 'peak_db': -20},
         ],
       },
     });
@@ -167,6 +173,16 @@ void main() {
       await t.pump(const Duration(milliseconds: 60));
     }
     await _shot(t, key, '6-sound-channel');
+    _nav.currentState!.pop();
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 60));
+    }
+
+    _nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => SoundScreen(hub: hub)));
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 60));
+    }
+    await _shot(t, key, '7-sound-page');
     _nav.currentState!.pop();
     for (var i = 0; i < 8; i++) {
       await t.pump(const Duration(milliseconds: 60));

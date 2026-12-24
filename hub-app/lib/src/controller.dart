@@ -93,6 +93,9 @@ class HubController extends ChangeNotifier {
   void removeInput(int input) => send({'do': 'remove_input', 'input': input});
   void channel(int channel, Map<String, Object?> set) =>
       send({'do': 'channel', 'channel': channel, 'set': set});
+  void addSoundcard(String name, {String layout = 'stereo'}) =>
+      send({'do': 'add_soundcard', 'name': name, 'layout': layout});
+  void removeSoundcard(String name) => send({'do': 'remove_soundcard', 'name': name});
   void channelPreset(int channel, String name) =>
       send({'do': 'channel_preset', 'channel': channel, 'name': name});
 
