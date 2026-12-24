@@ -747,6 +747,16 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                             resolution = cameraSize(st.width, st.height),
                             fps = st.fps,
                             gopDurationInS = st.keyFrameS.toFloat(),
+                            // Live, not recording: no B-frames (they make the
+                            // hub wait to reorder) and output each frame as
+                            // soon as it's encoded. Left out if the encoder
+                            // refuses them on the second try.
+                            customize = { fallback ->
+                                if (!fallback) {
+                                    if (android.os.Build.VERSION.SDK_INT >= 29) setInteger(MediaFormat.KEY_MAX_B_FRAMES, 0)
+                                    if (android.os.Build.VERSION.SDK_INT >= 26) setInteger(MediaFormat.KEY_LATENCY, 1)
+                                }
+                            },
                         ),
                     )
                     // A cable needs little time to resend lost packets; Wi-Fi more.

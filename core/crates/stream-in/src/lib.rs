@@ -220,8 +220,13 @@ pub fn ffmpeg_args(c: &StreamConfig, audio_port: u16) -> Vec<String> {
         "-loglevel",
         "error",
         "-nostdin",
-        "-hwaccel",
-        "auto",
+        // Software decoding: a phone's 1080p or smaller picture is cheap to
+        // decode, and hardware decoders hold several frames before handing
+        // one back. Slice threads only: frame threads hold one frame each.
+        "-threads",
+        "2",
+        "-thread_type",
+        "slice",
         // Not "nobuffer": it throws away the packets read while probing,
         // which is the first key frame and a second of picture.
         "-fflags",
