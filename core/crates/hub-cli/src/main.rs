@@ -68,7 +68,9 @@ struct Camera {
     device_id: String,
     name: String,
     // Kept alive while the phone is connected.
-    _stream: StreamInput,
+    stream: StreamInput,
+    last_samples: std::cell::Cell<u64>,
+    last_frames: std::cell::Cell<u64>,
     sound: SoundInput,
 }
 
@@ -431,7 +433,9 @@ fn main() {
                                 Camera {
                                     device_id,
                                     name,
-                                    _stream: s,
+                                    stream: s,
+                                    last_samples: Default::default(),
+                                    last_frames: Default::default(),
                                     sound: snd,
                                 },
                             );
@@ -567,8 +571,15 @@ fn main() {
             let m = sound.reading();
             for (n, c) in cameras.lock().iter() {
                 let id = InputId(*n);
+                // What arrived in the last 5 s, as a share of real time.
+                let st = c.stream.stats();
+                let fps = (st.video_frames - c.last_frames.get()) as f32 / 5.0;
+                let snd =
+                    (st.audio_samples - c.last_samples.get()) as f32 / (5.0 * 48_000.0) * 100.0;
+                c.last_frames.set(st.video_frames);
+                c.last_samples.set(st.audio_samples);
                 println!(
-                    "{:>4.0} s  CAM {n} {}: {} frames in, sound buffer {:.0} ms, gaps {}, {}",
+                    "{:>4.0} s  CAM {n} {}: {fps:.1} fps, sound {snd:.0}% of real time, {} frames in, sound buffer {:.0} ms, gaps {}, {}",
                     start.elapsed().as_secs_f32(),
                     c.name,
                     engine.frames_received(id),
