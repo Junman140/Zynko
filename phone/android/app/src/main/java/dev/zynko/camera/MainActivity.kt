@@ -75,6 +75,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
     private lateinit var talkButton: TextView
     private lateinit var muteButton: TextView
     private lateinit var overlay: LinearLayout
+    private lateinit var tray: CameraTray
     private lateinit var overlayTitle: TextView
     private lateinit var overlayBody: TextView
     private lateinit var overlayButtons: LinearLayout
@@ -167,7 +168,14 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         // Bottom bar.
         status = chip(this, "Looking for the hub…", 15f)
         earpiece = chip(this, "Earpiece", 15f).apply { visibility = View.GONE }
-        zoomChip = chip(this, "1.0×", 15f)
+        // The zoom chip doubles as the one button that opens the camera
+        // controls, so the screen stays clean.
+        zoomChip = chip(this, "1.0×  ▾", 15f).apply {
+            background = pill(this@MainActivity, Palette.SCRIM, 24f)
+            minHeight = dp(48f)
+            setOnClickListener { tray.toggle() }
+            contentDescription = "Lens and camera controls"
+        }
         talkButton = chip(this, "Hold to talk", 15f).apply {
             background = pill(this@MainActivity, Palette.SCRIM, 24f)
             minHeight = dp(48f)
@@ -208,6 +216,16 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         }
         root.addView(bottom, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.BOTTOM).apply {
             leftMargin = pad; rightMargin = pad; bottomMargin = pad
+        })
+
+        tray = CameraTray(
+            this,
+            source = { cameraSource() },
+            run = { block -> lifecycleScope.launch { try { block() } catch (_: Exception) {} } },
+            switchCamera = { id -> lifecycleScope.launch { try { streamer?.setCameraId(id) } catch (_: Exception) {} } },
+        )
+        root.addView(tray.view, FrameLayout.LayoutParams(dp(420f), WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
+            leftMargin = pad; bottomMargin = pad + dp(64f)
         })
 
         // Centre card: finding the hub, pairing, problems.
@@ -292,10 +310,11 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                 val cam = cameraId()
                 val s = cameraSingleStreamer(this@MainActivity, cam)
                 streamer = s
+                tray.findLenses(cam)
                 preview.setVideoSourceProvider(s)
                 preview.setZoomListener(object : io.github.thibaultbee.streampack.core.elements.sources.video.camera.CameraSettings.Zoom.OnZoomChangedListener {
                     override fun onZoomChanged(zoomRatio: Float) {
-                        main.post { zoomChip.text = "%.1f×".format(zoomRatio) }
+                        main.post { zoomChip.text = "%.1f×  ▾".format(zoomRatio) }
                     }
                 })
             } catch (e: Exception) {
