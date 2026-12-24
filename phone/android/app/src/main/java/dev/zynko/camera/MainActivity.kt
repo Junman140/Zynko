@@ -669,9 +669,9 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         // While a new streamer is starting, its camera has no capture
         // session yet and reading zoom throws, so read it carefully.
         val zoom = try { cameraSource()?.settings?.zoom } catch (_: Exception) { null }
-        val zoomNow = try { zoom?.getZoomRatio() } catch (_: Exception) { null }
         val range = try { zoom?.availableRatioRange } catch (_: Exception) { null }
         lifecycleScope.launch {
+            val zoomNow = try { zoom?.getZoomRatio() } catch (_: Exception) { null }
             val st = welcome?.stream
             link.send(
                 Protocol.status(
