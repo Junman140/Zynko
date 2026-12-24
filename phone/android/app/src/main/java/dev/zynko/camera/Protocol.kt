@@ -69,6 +69,7 @@ object Protocol {
         put("width", s.width)
         put("height", s.height)
         put("fps", s.fps)
+        put("upside_down", s.upsideDown)
     }
 }
 
@@ -83,6 +84,8 @@ data class PhoneStatus(
     val width: Int = 0,
     val height: Int = 0,
     val fps: Int = 0,
+    /** Held the other way round from how the stream started: the hub turns it. */
+    val upsideDown: Boolean = false,
 )
 
 data class StreamSettings(

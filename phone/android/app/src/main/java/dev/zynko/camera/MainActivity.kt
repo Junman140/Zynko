@@ -449,8 +449,8 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
     private fun onPermissions() {
         lifecycleScope.launch {
             try {
-                streamer = createStreamer()
-                followRotation(force = true)
+                streamer = createStreamer().also { fixStreamRotation(it) }
+                sendStatusSoon()
             } catch (e: Exception) {
                 showCard("The camera didn't start", e.message ?: "Close other camera apps and try again.", "Try again" to { onPermissions() })
                 return@launch
@@ -873,7 +873,11 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         val zoom = try { cameraSource()?.settings?.zoom } catch (_: Exception) { null }
         val range = try { zoom?.availableRatioRange } catch (_: Exception) { null }
         lifecycleScope.launch {
-            val zoomNow = try { zoom?.getZoomRatio() } catch (_: Exception) { null }
+            // Never let a slow camera hold back the status (it carries
+            // which way up the phone is).
+            val zoomNow = try {
+                kotlinx.coroutines.withTimeoutOrNull(300) { zoom?.getZoomRatio() }
+            } catch (_: Exception) { null }
             val st = welcome?.stream
             link.send(
                 Protocol.status(
@@ -888,6 +892,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                         width = st?.width ?: 0,
                         height = st?.height ?: 0,
                         fps = st?.fps ?: 0,
+                        upsideDown = upsideDown,
                     ),
                 ),
             )
@@ -1052,32 +1057,36 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
     // ---------- Which way up ----------
 
     /**
-     * The app turns between the two landscape ways round as the phone turns.
-     * The stream has to turn with it, or the hub gets the picture upside down.
-     * A half turn keeps the same size, so the stream carries on with no
-     * restart. (A 180° turn sends no configuration change, so this listens
-     * to the display itself.)
+     * The app turns between the two landscape ways round as the phone turns,
+     * but a phone can't change its stream's rotation while it's sending. So
+     * the stream is always made for one landscape side (ROTATION_90), and
+     * when the phone is turned to the other side it tells the hub, which
+     * turns the picture with no restart. A half turn sends no configuration
+     * change, so this listens to the display itself.
      */
     private val displayListener = object : android.hardware.display.DisplayManager.DisplayListener {
         override fun onDisplayAdded(displayId: Int) {}
         override fun onDisplayRemoved(displayId: Int) {}
         override fun onDisplayChanged(displayId: Int) = followRotation()
     }
-    private var lastRotation = -1
+    private var upsideDown = false
 
     @Suppress("DEPRECATION")
     private fun displayRotation(): Int =
         if (android.os.Build.VERSION.SDK_INT >= 30) display?.rotation ?: 0
         else windowManager.defaultDisplay.rotation
 
-    private fun followRotation(force: Boolean = false) {
-        val r = displayRotation()
-        if (r == lastRotation && !force) return
-        lastRotation = r
-        val s = streamer ?: return
-        lifecycleScope.launch {
-            try { s.setTargetRotation(r) } catch (_: Exception) {}
-        }
+    private fun followRotation() {
+        val now = displayRotation() == android.view.Surface.ROTATION_270
+        if (now == upsideDown) return
+        upsideDown = now
+        sendStatusSoon()
+    }
+
+    /** The stream's own rotation: one landscape side, set before it sends. */
+    private suspend fun fixStreamRotation(s: SingleStreamer) {
+        try { s.setTargetRotation(android.view.Surface.ROTATION_90) } catch (_: Exception) {}
+        upsideDown = displayRotation() == android.view.Surface.ROTATION_270
     }
 
     /**

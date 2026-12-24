@@ -81,6 +81,11 @@ pub struct PhoneStatus {
     pub width: u32,
     pub height: u32,
     pub fps: u32,
+    /// The phone is held the other way round from how its stream started,
+    /// so its picture arrives upside down and the hub turns it. (The phone
+    /// can't change its stream's rotation while it's sending.)
+    #[serde(default)]
+    pub upside_down: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

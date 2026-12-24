@@ -74,6 +74,9 @@ struct Shared {
     /// Following the phone's own size avoids decoding a small picture
     /// into a large one; the engine scales it once, into Program.
     size: std::sync::atomic::AtomicU64,
+    /// Turn every picture a half turn: the phone is held upside down from
+    /// how its stream started. Takes effect on the next frame.
+    turned: AtomicBool,
 }
 
 /// A tiny Mutex<Option<Child>> without pulling in a lock crate.
@@ -125,6 +128,7 @@ impl StreamInput {
             connected: AtomicBool::new(false),
             child: Default::default(),
             size: AtomicU64::new(pack(config.width, config.height)),
+            turned: AtomicBool::new(false),
         });
         let s = shared.clone();
         let mut on_video: VideoFn = Box::new(on_video);
@@ -156,6 +160,11 @@ impl StreamInput {
                 .size
                 .store(pack(width & !1, height & !1), Ordering::Relaxed);
         }
+    }
+
+    /// Turn the picture a half turn from the next frame on, with no restart.
+    pub fn set_turned(&self, on: bool) {
+        self.shared.turned.store(on, Ordering::Relaxed);
     }
 
     pub fn stats(&self) -> StreamStats {
@@ -326,6 +335,9 @@ fn run_session(
             s.connected.store(true, Ordering::Relaxed);
         }
         s.video.fetch_add(1, Ordering::Relaxed);
+        if s.turned.load(Ordering::Relaxed) {
+            turn_half(&mut data);
+        }
         if let Some(f) = VideoFrame::from_bgra(c.width, c.height, data) {
             on_video(f);
         }
@@ -356,5 +368,28 @@ mod tests {
         assert!(url.contains("passphrase=church-cams-2026"));
         assert!(a.contains(&"tcp://127.0.0.1:5555".to_string()));
         assert!(a.iter().any(|x| x.contains("scale=1920:1080")));
+    }
+}
+
+/// Turns a BGRA picture a half turn in place: the last pixel becomes the
+/// first. Upside down and left-right at once, which is exactly a phone held
+/// the other way round.
+fn turn_half(data: &mut [u8]) {
+    let n = data.len() / 4;
+    for i in 0..n / 2 {
+        let j = n - 1 - i;
+        for k in 0..4 {
+            data.swap(i * 4 + k, j * 4 + k);
+        }
+    }
+}
+
+#[cfg(test)]
+mod turn_tests {
+    #[test]
+    fn half_turn_reverses_pixels() {
+        let mut d: Vec<u8> = (0..12).collect(); // 3 pixels
+        super::turn_half(&mut d);
+        assert_eq!(d, vec![8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3]);
     }
 }

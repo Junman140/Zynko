@@ -491,6 +491,7 @@ impl Worker {
                 if let Some(n) = self.input_of(&device_id)
                     && let Some(c) = self.cameras.lock().get_mut(&n)
                 {
+                    c.stream.set_turned(status.upside_down);
                     c.status = Some(status);
                 }
             }
