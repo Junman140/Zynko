@@ -100,7 +100,7 @@ class _Picture extends StatelessWidget {
             child: LayoutBuilder(builder: (context, c) {
               final w = c.maxWidth, h = c.maxHeight;
               return Stack(children: [
-                Positioned.fill(child: Monitor(engine: hub.engine, input: info.id, fps: 15, expand: true)),
+                Positioned.fill(child: Monitor(engine: hub.engine, input: info.id, fps: 30, expand: true)),
                 if (t != null) ...[
                   // The part sent to Program.
                   Positioned(

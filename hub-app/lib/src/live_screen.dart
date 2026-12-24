@@ -306,7 +306,7 @@ class _BigMonitor extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: input == null && label.startsWith('PREVIEW')
             ? const AspectRatio(aspectRatio: 16 / 9, child: ColoredBox(color: Colors.black))
-            : Monitor(engine: hub.engine, input: input, fps: 15),
+            : Monitor(engine: hub.engine, input: input, fps: 30),
       ),
     ]);
   }
@@ -341,7 +341,7 @@ class _CameraTile extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(
               child: Stack(children: [
-              Monitor(engine: hub.engine, input: info.id, fps: 8, expand: true),
+              Monitor(engine: hub.engine, input: info.id, fps: 15, expand: true),
               Positioned(
                 left: 8,
                 top: 8,

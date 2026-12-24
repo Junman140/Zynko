@@ -40,7 +40,7 @@ pub use zynko_link::{VOICE_FRAME, VOICE_RATE};
 pub const TEST_PATTERN: u32 = 99;
 
 /// Size of the pictures the screens draw for Program and each input.
-pub const THUMB_SIZE: (u32, u32) = (384, 216);
+pub const THUMB_SIZE: (u32, u32) = (640, 360);
 
 /// Which picture a screen wants.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -53,8 +53,10 @@ type Thumbs = Arc<Mutex<HashMap<Picture, ThumbSlot>>>;
 
 fn thumb_sink(thumbs: &Thumbs, which: Picture, fps: u32) -> ThumbSink {
     let slot = thumbs.lock().entry(which).or_default().clone();
-    // About 10 pictures a second is plenty for a monitor tile.
-    ThumbSink::new(slot, THUMB_SIZE.0, THUMB_SIZE.1, (fps / 10).max(1) as u64)
+    // Every frame: Preview and Program show these, and a cut or a mix only
+    // looks smooth at the full frame rate.
+    let _ = fps;
+    ThumbSink::new(slot, THUMB_SIZE.0, THUMB_SIZE.1, 1)
 }
 
 #[derive(Clone, Debug)]
@@ -828,6 +830,7 @@ impl Worker {
             c.last_at = Instant::now();
             if let Some(next) = c.adapter.observe(c.fps) {
                 c.height = next.height;
+                c.stream.set_size(next.width, next.height);
                 self.link.set_stream(&c.device_id, next.clone());
                 changed.push((*n, next.height, next.bitrate_kbps));
             }

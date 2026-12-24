@@ -29,8 +29,8 @@ typedef _Pic = int Function(
     Pointer<Void>, int, Pointer<Uint8>, int, Pointer<Uint32>, Pointer<Uint32>);
 
 /// Size of the pictures the engine keeps for each monitor.
-const thumbWidth = 384;
-const thumbHeight = 216;
+const thumbWidth = 640;
+const thumbHeight = 360;
 
 /// One picture from the engine, RGBA.
 class Picture {

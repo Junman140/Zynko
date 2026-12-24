@@ -69,6 +69,10 @@ struct Shared {
     sessions: AtomicU64,
     connected: AtomicBool,
     child: parking_lot_free::Slot,
+    /// The picture size FFmpeg delivers, read when each session starts.
+    /// Following the phone's own size avoids decoding a small picture
+    /// into a large one; the engine scales it once, into Program.
+    size: std::sync::atomic::AtomicU64,
 }
 
 /// A tiny Mutex<Option<Child>> without pulling in a lock crate.
@@ -119,6 +123,7 @@ impl StreamInput {
             sessions: AtomicU64::new(0),
             connected: AtomicBool::new(false),
             child: Default::default(),
+            size: AtomicU64::new(pack(config.width, config.height)),
         });
         let s = shared.clone();
         let mut on_video: VideoFn = Box::new(on_video);
@@ -142,6 +147,16 @@ impl StreamInput {
         })
     }
 
+    /// The size to decode to from the next session on. A phone restarts
+    /// its stream when its size changes, so the new size applies at once.
+    pub fn set_size(&self, width: u32, height: u32) {
+        if width >= 16 && height >= 16 {
+            self.shared
+                .size
+                .store(pack(width & !1, height & !1), Ordering::Relaxed);
+        }
+    }
+
     pub fn stats(&self) -> StreamStats {
         StreamStats {
             video_frames: self.shared.video.load(Ordering::Relaxed),
@@ -160,6 +175,14 @@ impl Drop for StreamInput {
             let _ = t.join();
         }
     }
+}
+
+fn pack(w: u32, h: u32) -> u64 {
+    ((w as u64) << 32) | h as u64
+}
+
+fn unpack(v: u64) -> (u32, u32) {
+    ((v >> 32) as u32, v as u32)
 }
 
 fn srt_url(c: &StreamConfig) -> String {
@@ -246,6 +269,12 @@ fn run_session(
     on_video: &mut VideoFn,
     on_audio: &mut AudioFn,
 ) -> std::io::Result<()> {
+    let (width, height) = unpack(s.size.load(Ordering::Relaxed));
+    let c = &StreamConfig {
+        width,
+        height,
+        ..c.clone()
+    };
     let sound = TcpListener::bind("127.0.0.1:0")?;
     let audio_port = sound.local_addr()?.port();
     let mut child: Child = Command::new(&c.ffmpeg)
