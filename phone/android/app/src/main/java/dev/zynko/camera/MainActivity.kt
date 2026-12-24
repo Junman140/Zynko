@@ -91,6 +91,8 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
     private var useFront = false
     /** The hub this phone is pairing with; it stays on that hub until paired or cancelled. */
     private var pairingHost: String? = null
+    /** Set once the remembered address stops answering; only then follow the hub elsewhere. */
+    private var lastHostFailed = false
     private val talkback = Talkback { seq, samples, count -> link.send(Protocol.voice(seq, samples, count)) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -368,9 +370,14 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         if (welcome != null) return
         foundHubs[name] = host to port
         if (pairingHost != null) return
-        // A paired hub that moved to a new address: follow it.
+        // A paired hub that moved to a new address: follow it, but only
+        // when the remembered address stopped answering. The remembered
+        // one may be the USB cable, which beats Wi-Fi.
         if (prefs.hubToken != null && prefs.hubName == name) {
-            link.start(host, port)
+            if (lastHostFailed || prefs.lastHost == null) {
+                lastHostFailed = false
+                link.start(host, port)
+            }
             return
         }
         if (prefs.hubToken == null) {
@@ -420,6 +427,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                 "Cancel" to { link.stop(); pairingHost = null; connectToHub() },
             )
             is HubLink.State.Connected -> {
+                lastHostFailed = false
                 hideCard()
                 pairingHost = null
                 finder.stop()
@@ -436,6 +444,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                 "Try again" to { pairingHost = null; prefs.forgetHub(); connectToHub() },
             )
             is HubLink.State.Lost -> {
+                lastHostFailed = true
                 welcome = null
                 stopStreaming()
                 status.text = "Lost the hub, trying again…"
@@ -445,6 +454,9 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                 // the code on screen stays put instead of going back to
                 // the hub list.
                 if (prefs.hubToken == null && pairingHost == null) connectToHub()
+                // Paired: keep trying the remembered address, and look for
+                // the hub on other networks in case it moved.
+                if (prefs.hubToken != null) finder.start()
             }
         }
     }
