@@ -716,6 +716,8 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
     /** Stream changes run one at a time, so a reconnect can't race a stop. */
     private val streamLock = Mutex()
     private var watchJob: Job? = null
+    /** True while opening the link and starting the stream. */
+    private var opening = false
 
     private fun startStreaming() {
         val w = welcome ?: return
@@ -732,7 +734,11 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                     // and starting it again stalls the encoder on some
                     // phones (seen on a vivo).
                     var s = streamer ?: return@withLock
-                    if (streamedOnce) {
+                    // Also replace it when it is still sending: a start that
+                    // was cut short by a new one (the hub changing the size
+                    // as the phone joins) can leave it streaming, and a
+                    // streaming streamer refuses a new setup.
+                    if (streamedOnce || s.isStreamingFlow.value) {
                         // Let the encoder drain between each step: releasing
                         // it with frames still in flight aborts the media
                         // service on some phones (seen on a vivo).
@@ -771,9 +777,13 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                     )
                     // A cable needs little time to resend lost packets; Wi-Fi more.
                     val latency = if (host != hubHost) 40 else 120
+                    // Marked before opening, so a start that is cancelled
+                    // halfway still gets a fresh streamer next time.
+                    streamedOnce = true
+                    opening = true
                     s.open(SrtMediaDescriptor(host = host, port = w.srtPort, passPhrase = w.srtPassphrase, latency = latency))
                     s.startStream()
-                    streamedOnce = true
+                    opening = false
                 }
                 setDot(Palette.NEXT)
                 val st = w.stream
@@ -783,7 +793,10 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (host != hubHost) wiredFailed = true
+                // Only a failure to reach the hub over the cable moves the
+                // picture to Wi-Fi; a setup error would fail there too.
+                if (host != hubHost && opening) wiredFailed = true
+                opening = false
                 status.text = "Couldn't send to the hub: ${e.message ?: "unknown error"}"
                 setDot(Palette.WARN)
                 main.postDelayed({ if (welcome != null) startStreaming() }, 2000)
