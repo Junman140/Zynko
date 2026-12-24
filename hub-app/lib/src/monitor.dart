@@ -9,13 +9,16 @@ import 'native.dart';
 import 'theme.dart';
 
 class Monitor extends StatefulWidget {
-  const Monitor({super.key, required this.engine, this.input, this.fps = 10});
+  const Monitor({super.key, required this.engine, this.input, this.fps = 10, this.expand = false});
 
   final HubEngine engine;
 
   /// null for Program.
   final int? input;
   final int fps;
+
+  /// Fill the space given instead of keeping 16:9 (the picture is cropped).
+  final bool expand;
 
   @override
   State<Monitor> createState() => _MonitorState();
@@ -67,15 +70,13 @@ class _MonitorState extends State<Monitor> {
 
   @override
   Widget build(BuildContext context) {
-    return AspectRatio(
-      aspectRatio: 16 / 9,
-      child: ColoredBox(
+    final box = ColoredBox(
         color: Colors.black,
         child: _image == null
             ? const Center(
                 child: Text('No picture yet', style: TextStyle(color: Z.idle, fontSize: 12)))
             : RawImage(image: _image, fit: BoxFit.cover, filterQuality: FilterQuality.medium),
-      ),
     );
+    return widget.expand ? SizedBox.expand(child: box) : AspectRatio(aspectRatio: 16 / 9, child: box);
   }
 }

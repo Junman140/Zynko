@@ -339,8 +339,9 @@ class _CameraTile extends StatelessWidget {
                   ? Border.all(color: Z.line)
                   : Border.all(color: tally, width: 3)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Stack(children: [
-              Monitor(engine: hub.engine, input: info.id, fps: 8),
+            Expanded(
+              child: Stack(children: [
+              Monitor(engine: hub.engine, input: info.id, fps: 8, expand: true),
               Positioned(
                 left: 8,
                 top: 8,
@@ -366,7 +367,8 @@ class _CameraTile extends StatelessWidget {
                             color: Z.ink, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1)),
                   ),
                 ),
-            ]),
+              ]),
+            ),
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
               child: Row(children: [
