@@ -23,7 +23,7 @@ import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.WindowInsets
 import android.view.WindowInsetsController
-import android.widget.Button
+import android.graphics.Color
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -80,6 +80,8 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
     private lateinit var overlay: LinearLayout
     private lateinit var tray: CameraTray
     private lateinit var overlayTitle: TextView
+    private lateinit var overlayMark: RingMark
+    private lateinit var overlayCode: TextView
     private lateinit var overlayBody: TextView
     private lateinit var overlayButtons: LinearLayout
 
@@ -237,7 +239,9 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         // Android back closes the tray first.
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (tray.isOpen()) {
+                if (sheet != null) {
+                    closeSettings()
+                } else if (tray.isOpen()) {
                     tray.close()
                 } else {
                     isEnabled = false
@@ -254,16 +258,26 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
             background = pill(this@MainActivity, Palette.INK, 22f)
             setPadding(dp(28f), dp(22f), dp(28f), dp(22f))
         }
+        overlayMark = RingMark(this).apply { visibility = View.GONE }
         overlayTitle = TextView(this).apply {
             setTextColor(Palette.PAPER); textSize = 22f; gravity = Gravity.CENTER
             setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }
+        overlayCode = TextView(this).apply {
+            setTextColor(Palette.PAPER); textSize = 54f; gravity = Gravity.CENTER
+            letterSpacing = 0.12f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(0, dp(10f), 0, 0)
+            visibility = View.GONE
         }
         overlayBody = TextView(this).apply {
             setTextColor(Palette.PAPER); textSize = 16f; gravity = Gravity.CENTER
             setPadding(0, dp(8f), 0, dp(14f))
         }
         overlayButtons = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        overlay.addView(overlayMark, LinearLayout.LayoutParams(dp(72f), dp(72f)).apply { bottomMargin = dp(12f) })
         overlay.addView(overlayTitle)
+        overlay.addView(overlayCode)
         overlay.addView(overlayBody)
         overlay.addView(overlayButtons)
         root.addView(overlay, FrameLayout.LayoutParams(dp(440f), WRAP_CONTENT, Gravity.CENTER))
@@ -278,17 +292,43 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         }
     }
 
-    private fun showCard(title: String, body: String, vararg buttons: Pair<String, () -> Unit>) {
+    /**
+     * The centre card. The first button is the main one (white); the rest
+     * are quiet. [code] shows a pairing code large under the title.
+     */
+    private fun showCard(
+        title: String,
+        body: String,
+        vararg buttons: Pair<String, () -> Unit>,
+        code: String? = null,
+        showMark: Boolean = false,
+    ) {
+        overlayMark.visibility = if (showMark) View.VISIBLE else View.GONE
         overlayTitle.text = title
+        overlayCode.visibility = if (code == null) View.GONE else View.VISIBLE
+        overlayCode.text = code ?: ""
         overlayBody.text = body
         overlayButtons.removeAllViews()
-        for ((label, action) in buttons) {
-            overlayButtons.addView(Button(this).apply {
+        buttons.forEachIndexed { i, (label, action) ->
+            val main = i == 0
+            overlayButtons.addView(TextView(this).apply {
                 text = label
-                isAllCaps = false
-                textSize = 16f
+                textSize = 17f
+                gravity = Gravity.CENTER
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(if (main) Palette.INK else Palette.PAPER)
+                background = if (main) {
+                    pill(this@MainActivity, Palette.PAPER, 26f)
+                } else {
+                    android.graphics.drawable.GradientDrawable().apply {
+                        setColor(Color.TRANSPARENT)
+                        cornerRadius = dp(26f).toFloat()
+                        setStroke(dp(1.5f), Palette.IDLE)
+                    }
+                }
+                minHeight = dp(52f)
                 setOnClickListener { action() }
-            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(6f) })
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(8f) })
         }
         overlay.visibility = View.VISIBLE
     }
@@ -303,7 +343,20 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
 
     private fun askPermissions() {
         if (needed.all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }) {
+            prefs.welcomed = true
             onPermissions()
+        } else if (!prefs.welcomed) {
+            // First launch: one screen, then it is a camera.
+            showCard(
+                "Zynko turns this phone into a camera",
+                "It needs the camera and microphone. Picture and sound go only to the Zynko Hub on this Wi-Fi.",
+                "Allow camera and microphone" to {
+                    prefs.welcomed = true
+                    hideCard()
+                    requestPermissions(needed, 1)
+                },
+                showMark = true,
+            )
         } else {
             requestPermissions(needed, 1)
         }
@@ -440,11 +493,15 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                 status.text = "Connecting to ${prefs.hubName ?: state.host}…"
                 setDot(Palette.WARN)
             }
-            is HubLink.State.Pairing -> showCard(
-                state.code.chunked(3).joinToString(" "),
-                "Check that Zynko Hub shows the same code, then accept this phone there.",
-                "Cancel" to { link.stop(); pairingHost = null; connectToHub() },
-            )
+            is HubLink.State.Pairing -> {
+                val hub = foundHubs.entries.firstOrNull { it.value.first == pairingHost }?.key ?: "Zynko Hub"
+                showCard(
+                    "$hub wants this camera",
+                    "Check the hub shows the same code, then accept it there.",
+                    "Cancel" to { link.stop(); pairingHost = null; connectToHub() },
+                    code = state.code.chunked(3).joinToString(" "),
+                )
+            }
             is HubLink.State.Connected -> {
                 lastHostFailed = false
                 hideCard()
@@ -710,30 +767,118 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
 
     // ---------- Settings ----------
 
+    private var sheet: View? = null
+
+    /** Settings: a sheet from the bottom; the picture keeps running. */
     private fun showSettings() {
-        val name = EditText(this).apply { setText(prefs.cameraName); hint = "Camera name, e.g. Pulpit" }
-        val box = LinearLayout(this).apply {
+        if (sheet != null) return closeSettings()
+        val root = window.decorView.findViewById<FrameLayout>(android.R.id.content).getChildAt(0) as FrameLayout
+        val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20f), dp(8f), dp(20f), 0)
-            addView(TextView(this@MainActivity).apply { text = "Camera name" })
-            addView(name)
+            background = pill(this@MainActivity, Palette.INK, 22f)
+            setPadding(dp(22f), dp(12f), dp(22f), dp(18f))
+            isClickable = true
         }
+        // A grab handle, as on the mock-up.
+        panel.addView(View(this).apply { background = pill(this@MainActivity, Palette.IDLE, 3f) },
+            LinearLayout.LayoutParams(dp(44f), dp(5f)).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = dp(12f) })
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        head.addView(TextView(this).apply {
+            text = "${camLabel.text} · ${prefs.cameraName}"
+            setTextColor(Palette.PAPER); textSize = 20f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+        }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        head.addView(sheetButton("Rename") { renameCamera() })
+        panel.addView(head)
+
+        val st = welcome?.stream
+        fun row(name: String, value: String, action: (() -> Unit)? = null) {
+            val r = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                minimumHeight = dp(50f)
+                if (action != null) setOnClickListener { action() }
+            }
+            r.addView(TextView(this).apply { text = name; setTextColor(Palette.PAPER); textSize = 16f },
+                LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            r.addView(TextView(this).apply {
+                text = value; textSize = 15f
+                setTextColor(if (action != null) Palette.PAPER else Palette.IDLE)
+                if (action != null) setTypeface(typeface, android.graphics.Typeface.BOLD)
+            })
+            panel.addView(View(this).apply { setBackgroundColor(Color.argb(40, 255, 255, 255)) },
+                LinearLayout.LayoutParams(MATCH_PARENT, 1))
+            panel.addView(r)
+        }
+        row("Lens, focus, exposure, white balance", "Open  ›") { closeSettings(); tray.toggle() }
+        row("Picture", if (st != null) "${st.height}p · ${st.fps} fps · set by the hub" else "Set by the hub")
+        row("Camera", if (useFront) "Front  ·  switch" else "Back  ·  switch") { closeSettings(); flipCamera() }
+        row("Hub", prefs.hubName?.let { "$it  ·  forget" } ?: "Not paired") {
+            closeSettings()
+            link.stop()
+            stopStreaming()
+            welcome = null
+            prefs.forgetHub()
+            foundHubs.clear()
+            connectToHub()
+        }
+        row("Wired to the hub (USB-C)", "Turn on USB tethering in Android settings")
+
+        val battery = registerReceiver(null, android.content.IntentFilter(android.content.Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.let { it.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) * 100 / it.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100) }
+        val temp = battery?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, 0)?.div(10)
+        panel.addView(TextView(this).apply {
+            text = buildString {
+                if (level != null && level >= 0) append("Battery $level%")
+                if (temp != null && temp > 0) append(if (temp >= 42) " · running hot" else " · temperature normal")
+            }
+            setTextColor(Palette.IDLE); textSize = 14f
+            setPadding(0, dp(12f), 0, 0)
+        })
+
+        val scrim = FrameLayout(this).apply {
+            setBackgroundColor(Color.argb(90, 0, 0, 0))
+            setOnClickListener { closeSettings() }
+            addView(panel, FrameLayout.LayoutParams(dp(520f), WRAP_CONTENT, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+                bottomMargin = dp(12f)
+            })
+        }
+        root.addView(scrim, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        panel.translationY = dp(400f).toFloat()
+        panel.animate().translationY(0f).setDuration(180).start()
+        sheet = scrim
+    }
+
+    private fun closeSettings() {
+        val s = sheet ?: return
+        sheet = null
+        (s.parent as? FrameLayout)?.removeView(s)
+    }
+
+    private fun sheetButton(label: String, action: () -> Unit) = TextView(this).apply {
+        text = label
+        setTextColor(Palette.PAPER); textSize = 15f
+        setTypeface(typeface, android.graphics.Typeface.BOLD)
+        setPadding(dp(14f), dp(8f), dp(14f), dp(8f))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(18f).toFloat(); setStroke(dp(1.5f), Palette.IDLE)
+        }
+        setOnClickListener { action() }
+    }
+
+    private fun renameCamera() {
+        val name = EditText(this).apply { setText(prefs.cameraName); hint = "For example Pulpit" }
         AlertDialog.Builder(this)
-            .setTitle("Camera settings")
-            .setView(box)
+            .setTitle("Camera name")
+            .setMessage("The hub shows this name on the camera's tile.")
+            .setView(name)
             .setPositiveButton("Save") { _, _ ->
                 prefs.cameraName = name.text.toString().trim().ifEmpty { prefs.cameraName }
                 nameChip.text = prefs.cameraName
+                closeSettings()
+                showSettings()
             }
-            .setNeutralButton(if (useFront) "Use back camera" else "Use front camera") { _, _ -> flipCamera() }
-            .setNegativeButton("Forget this hub") { _, _ ->
-                link.stop()
-                stopStreaming()
-                welcome = null
-                prefs.forgetHub()
-                foundHubs.clear()
-                connectToHub()
-            }
+            .setNegativeButton("Cancel", null)
             .show()
     }
 

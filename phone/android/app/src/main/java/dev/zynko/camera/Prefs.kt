@@ -39,6 +39,11 @@ class Prefs(context: Context) {
         get() = p.getInt("last_port", 9700)
         set(v) = p.edit().putInt("last_port", v).apply()
 
+    /** The first-launch screen has been shown. */
+    var welcomed: Boolean
+        get() = p.getBoolean("welcomed", false)
+        set(v) = p.edit().putBoolean("welcomed", v).apply()
+
     fun forgetHub() {
         p.edit().remove("hub_fingerprint").remove("hub_token").remove("hub_name").apply()
     }
