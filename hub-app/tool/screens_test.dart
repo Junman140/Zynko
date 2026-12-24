@@ -1,0 +1,134 @@
+// Draws the hub app's screens to PNG files, with the real engine running
+// (test pattern on), so they can be checked without a display.
+//
+//   flutter test tool/screens_test.dart
+//
+// Writes build/screens/*.png.
+
+import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:zynko_hub/src/camera_sheet.dart';
+import 'package:zynko_hub/src/controller.dart';
+import 'package:zynko_hub/src/live_screen.dart';
+import 'package:zynko_hub/src/model.dart';
+import 'package:zynko_hub/src/native.dart';
+import 'package:zynko_hub/src/outputs_sheet.dart';
+import 'package:zynko_hub/src/pair_sheet.dart';
+import 'package:zynko_hub/src/theme.dart';
+
+Future<void> _loadFonts() async {
+  // Real letters instead of the test font's blocks.
+  final root = Platform.environment['FLUTTER_ROOT'] ??
+      File(Platform.resolvedExecutable).parent.parent.parent.parent.parent.parent.path;
+  final dir = Directory('$root/bin/cache/artifacts/material_fonts');
+  if (!dir.existsSync()) return;
+  final roboto = FontLoader('Roboto');
+  for (final f in dir.listSync().whereType<File>()) {
+    final n = f.uri.pathSegments.last;
+    if (n.startsWith('Roboto-') && n.endsWith('.ttf')) {
+      roboto.addFont(Future.value(ByteData.view(f.readAsBytesSync().buffer)));
+    }
+  }
+  await roboto.load();
+  final icons = File('$root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf');
+  if (icons.existsSync()) {
+    final l = FontLoader('MaterialIcons')
+      ..addFont(Future.value(ByteData.view(icons.readAsBytesSync().buffer)));
+    await l.load();
+  }
+}
+
+Future<void> _shot(WidgetTester t, GlobalKey key, String name) async {
+  await t.runAsync(() async {
+    final boundary = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final img = await boundary.toImage(pixelRatio: 1);
+    final png = await img.toByteData(format: ui.ImageByteFormat.png);
+    Directory('build/screens').createSync(recursive: true);
+    File('build/screens/$name.png').writeAsBytesSync(png!.buffer.asUint8List());
+  });
+}
+
+Widget _frame(GlobalKey key, Widget child) => RepaintBoundary(
+      key: key,
+      child: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: Z.theme().copyWith(textTheme: Z.theme().textTheme.apply(fontFamily: 'Roboto')),
+          home: child),
+    );
+
+void main() {
+  testWidgets('hub screens', (t) async {
+    await _loadFonts();
+    t.view.physicalSize = const Size(1600, 900);
+    t.view.devicePixelRatio = 1;
+    final engine = HubEngine.start({'name': 'Zynko Hub', 'port': 9790, 'test_pattern': true});
+    final hub = HubController(engine);
+    final key = GlobalKey();
+
+    await t.pumpWidget(_frame(key, LiveScreen(hub: hub)));
+    // Let pictures arrive and decode.
+    for (var i = 0; i < 20; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await _shot(t, key, '1-live-real-engine');
+
+    // A made-up church service: three phones, one live, a phone asking to join.
+    hub.frozen = true;
+    hub.snap = HubSnapshot({
+      'name': 'Zynko Hub',
+      'addresses': ['192.168.1.20', '10.110.255.47'],
+      'program': {'live': 1, 'next': 2, 'fps': 30, 'black': false, 'frames': 9000},
+      'inputs': [
+        {'id': 1, 'name': 'Pulpit', 'kind': 'phone', 'connected': true, 'live': true, 'fps': 30, 'height': 1080, 'battery_percent': 82, 'temperature_c': 36, 'zoom': 1.6, 'zoom_min': 1, 'zoom_max': 10},
+        {'id': 2, 'name': 'Wide shot', 'kind': 'phone', 'connected': true, 'next': true, 'fps': 30, 'height': 720, 'talking': true},
+        {'id': 3, 'name': 'Choir', 'kind': 'phone', 'connected': false, 'fps': 0, 'height': 540},
+        {'id': 99, 'name': 'Test pattern', 'kind': 'test_pattern', 'connected': true, 'fps': 30, 'height': 720},
+      ],
+      'pairing': [
+        {'device_id': 'd9', 'name': 'Samuel’s phone', 'model': 'V2419', 'code': '609180'},
+      ],
+      'sound': {
+        'preset': 'Preaching',
+        'master_db': 0,
+        'master_peak_db': -9,
+        'master_rms_db': -18,
+        'channels': [
+          {'id': 1, 'name': 'Pulpit', 'input': 1, 'fader_db': -2, 'peak_db': -8},
+          {'id': 2, 'name': 'Wide shot', 'input': 2, 'fader_db': -12, 'peak_db': -30},
+          {'id': 3, 'name': 'Choir', 'input': 3, 'fader_db': -6, 'mute': true, 'peak_db': -20},
+        ],
+      },
+    });
+    await t.pump(const Duration(milliseconds: 200));
+    await t.pump(const Duration(milliseconds: 200));
+    await _shot(t, key, '2-live-service');
+
+    final ctx = key.currentContext!;
+    showDialog<void>(context: ctx, builder: (_) => PairSheet(hub: hub));
+    await t.pump(const Duration(milliseconds: 400));
+    await _shot(t, key, '3-add-camera');
+    Navigator.of(ctx, rootNavigator: true).pop();
+    await t.pump(const Duration(milliseconds: 400));
+
+    showDialog<void>(context: ctx, builder: (_) => CameraSheet(hub: hub, input: 1));
+    await t.pump(const Duration(milliseconds: 400));
+    await _shot(t, key, '4-camera');
+    Navigator.of(ctx, rootNavigator: true).pop();
+    await t.pump(const Duration(milliseconds: 400));
+
+    showDialog<void>(context: ctx, builder: (_) => OutputsSheet(snap: hub.snap));
+    await t.pump(const Duration(milliseconds: 400));
+    await _shot(t, key, '5-outputs');
+    Navigator.of(ctx, rootNavigator: true).pop();
+    await t.pump(const Duration(milliseconds: 400));
+
+    await t.pumpWidget(const SizedBox());
+    hub.dispose();
+  });
+}

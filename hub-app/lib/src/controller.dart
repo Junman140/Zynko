@@ -26,7 +26,15 @@ class HubController extends ChangeNotifier {
   /// window by itself.
   bool pairWaiting = false;
 
+  /// For screenshots of a made-up state: stop reading the engine.
+  @visibleForTesting
+  bool frozen = false;
+
   void _poll() {
+    if (frozen) {
+      notifyListeners();
+      return;
+    }
     final s = engine.state();
     if (s != null) snap = HubSnapshot(s);
     for (final e in engine.events()) {
