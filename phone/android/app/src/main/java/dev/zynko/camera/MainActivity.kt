@@ -49,6 +49,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -528,11 +529,15 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                     // phones (seen on a vivo).
                     var s = streamer ?: return@withLock
                     if (streamedOnce) {
-                        try {
-                            if (s.isStreamingFlow.value) s.stopStream()
-                            s.close()
-                        } catch (_: Exception) {}
+                        // Let the encoder drain between each step: releasing
+                        // it with frames still in flight aborts the media
+                        // service on some phones (seen on a vivo).
+                        try { if (s.isStreamingFlow.value) s.stopStream() } catch (_: Exception) {}
+                        delay(500)
+                        try { s.close() } catch (_: Exception) {}
+                        delay(200)
                         try { s.release() } catch (_: Exception) {}
+                        delay(300)
                         s = createStreamer()
                         streamer = s
                     }
