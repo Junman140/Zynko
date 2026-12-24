@@ -331,8 +331,16 @@ fn serve(sock: TcpStream, tls: Arc<rustls::ServerConfig>, s: &Arc<Shared>) -> st
                         if s.stop.load(Ordering::Relaxed) {
                             return Ok(());
                         }
-                        // Notice the phone giving up.
+                        // Keep the phone's link alive while the operator
+                        // decides (it gives up after 6 s of silence), and
+                        // notice the phone giving up.
                         match read_msg(&mut reader, &mut partial) {
+                            Ok(Some(PhoneMsg::Ping { n })) => {
+                                if write_msg(reader.get_mut(), &HubMsg::Pong { n }).is_err() {
+                                    s.pending.lock().unwrap().remove(&device_id);
+                                    return Ok(());
+                                }
+                            }
                             Ok(_) => {}
                             Err(_) => {
                                 s.pending.lock().unwrap().remove(&device_id);

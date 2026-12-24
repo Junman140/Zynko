@@ -90,6 +90,12 @@ fn pair_then_tally_then_reconnect() {
         panic!("{ev:?}")
     };
     assert_eq!(hub_code, code);
+    // The phone's link stays alive while the operator compares codes.
+    for n in 1..=3 {
+        std::thread::sleep(Duration::from_millis(300));
+        send(&mut phone, &PhoneMsg::Ping { n });
+        assert_eq!(recv(&mut phone), HubMsg::Pong { n }, "pong while pairing");
+    }
     link.accept(&device_id);
     let HubMsg::Welcome {
         token,

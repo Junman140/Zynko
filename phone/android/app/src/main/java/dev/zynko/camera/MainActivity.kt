@@ -85,6 +85,8 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
     private var muted = false
     private var streamJob: Job? = null
     private var useFront = false
+    /** The hub this phone is pairing with; it stays on that hub until paired or cancelled. */
+    private var pairingHost: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -328,6 +330,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
     private fun onHubFound(name: String, host: String, port: Int) {
         if (welcome != null) return
         foundHubs[name] = host to port
+        if (pairingHost != null) return
         // A paired hub that moved to a new address: follow it.
         if (prefs.hubToken != null && prefs.hubName == name) {
             link.start(host, port)
@@ -341,6 +344,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
     }
 
     private fun pair(host: String, port: Int) {
+        pairingHost = host
         showCard("Connecting…", host)
         link.start(host, port)
     }
@@ -376,10 +380,11 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
             is HubLink.State.Pairing -> showCard(
                 state.code.chunked(3).joinToString(" "),
                 "Check that Zynko Hub shows the same code, then accept this phone there.",
-                "Cancel" to { link.stop(); connectToHub() },
+                "Cancel" to { link.stop(); pairingHost = null; connectToHub() },
             )
             is HubLink.State.Connected -> {
                 hideCard()
+                pairingHost = null
                 finder.stop()
                 welcome = state.welcome
                 hubHost = state.host
@@ -391,7 +396,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
             is HubLink.State.Rejected -> showCard(
                 "The hub didn't accept this phone",
                 state.reason,
-                "Try again" to { prefs.forgetHub(); connectToHub() },
+                "Try again" to { pairingHost = null; prefs.forgetHub(); connectToHub() },
             )
             is HubLink.State.Lost -> {
                 welcome = null
@@ -399,7 +404,10 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                 status.text = "Lost the hub, trying again…"
                 setDot(Palette.WARN)
                 live = false; next = false; applyTally()
-                if (prefs.hubToken == null) connectToHub()
+                // While pairing, the link keeps retrying the same hub, so
+                // the code on screen stays put instead of going back to
+                // the hub list.
+                if (prefs.hubToken == null && pairingHost == null) connectToHub()
             }
         }
     }
