@@ -1,30 +1,31 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
-import 'package:zynko_hub/main.dart';
+import 'package:zynko_hub/src/model.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
-
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+  test('reads the engine snapshot', () {
+    final s = HubSnapshot({
+      'name': 'Church hub',
+      'addresses': ['10.0.0.5'],
+      'program': {'live': 1, 'next': 99, 'fps': 30, 'black': false},
+      'inputs': [
+        {'id': 1, 'name': 'V2419', 'kind': 'phone', 'connected': true, 'live': true, 'fps': 29.8, 'height': 540},
+        {'id': 99, 'name': 'Test pattern', 'kind': 'test_pattern', 'connected': true, 'next': true},
+      ],
+      'pairing': [
+        {'device_id': 'd1', 'name': 'Pixel', 'model': 'Pixel 8', 'code': '926605'},
+      ],
+      'sound': {
+        'preset': 'Preaching',
+        'channels': [
+          {'id': 3, 'name': 'V2419', 'input': 1, 'fader_db': -6, 'mute': false, 'peak_db': -12},
+        ],
+      },
+    });
+    expect(s.input(s.live)!.name, 'V2419');
+    expect(s.input(1)!.health, '540p · 30 fps');
+    expect(s.input(99)!.kindLabel, 'Test pattern');
+    expect(s.pairing.first.spaced, '926 605');
+    expect(s.channelFor(1)!.faderDb, -6);
+    expect(HubSnapshot.empty().inputs, isEmpty);
   });
 }

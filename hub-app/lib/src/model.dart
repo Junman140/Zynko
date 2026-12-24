@@ -1,0 +1,152 @@
+// What the engine reports, read from its JSON snapshot.
+
+class InputInfo {
+  InputInfo(Map<String, dynamic> j)
+      : id = j['id'] as int,
+        name = (j['name'] as String?) ?? '',
+        kind = (j['kind'] as String?) ?? 'phone',
+        connected = (j['connected'] as bool?) ?? false,
+        live = (j['live'] as bool?) ?? false,
+        next = (j['next'] as bool?) ?? false,
+        fps = ((j['fps'] as num?) ?? 0).toDouble(),
+        height = (j['height'] as int?) ?? 0,
+        soundPercent = ((j['sound_percent'] as num?) ?? 0).toDouble(),
+        battery = j['battery_percent'] as int?,
+        temperature = (j['temperature_c'] as num?)?.toDouble(),
+        zoom = ((j['zoom'] as num?) ?? 1).toDouble(),
+        zoomMin = ((j['zoom_min'] as num?) ?? 1).toDouble(),
+        zoomMax = ((j['zoom_max'] as num?) ?? 1).toDouble(),
+        talking = (j['talking'] as bool?) ?? false;
+
+  final int id;
+  final String name;
+  final String kind;
+  final bool connected;
+  final bool live;
+  final bool next;
+  final double fps;
+  final int height;
+  final double soundPercent;
+  final int? battery;
+  final double? temperature;
+  final double zoom;
+  final double zoomMin;
+  final double zoomMax;
+  final bool talking;
+
+  bool get isPhone => kind == 'phone';
+
+  String get kindLabel => switch (kind) {
+        'phone' => 'Phone',
+        'test_pattern' => 'Test pattern',
+        'ndi' => 'NDI',
+        'capture' => 'Capture card',
+        _ => kind,
+      };
+
+  /// A short line on how the picture is arriving.
+  String get health {
+    if (!connected) return 'No picture';
+    final size = height > 0 ? '${height}p · ' : '';
+    return '$size${fps.round()} fps';
+  }
+}
+
+class PairInfo {
+  PairInfo(Map<String, dynamic> j)
+      : deviceId = j['device_id'] as String,
+        name = (j['name'] as String?) ?? 'Phone',
+        model = (j['model'] as String?) ?? '',
+        code = (j['code'] as String?) ?? '';
+  final String deviceId;
+  final String name;
+  final String model;
+  final String code;
+
+  /// The code as the phone shows it: 123 456.
+  String get spaced => code.length == 6 ? '${code.substring(0, 3)} ${code.substring(3)}' : code;
+}
+
+class ChannelInfo {
+  ChannelInfo(Map<String, dynamic> j)
+      : id = j['id'] as int,
+        name = (j['name'] as String?) ?? '',
+        input = j['input'] as int?,
+        faderDb = ((j['fader_db'] as num?) ?? 0).toDouble(),
+        mute = (j['mute'] as bool?) ?? false,
+        peakDb = ((j['peak_db'] as num?) ?? -120).toDouble(),
+        rmsDb = ((j['rms_db'] as num?) ?? -120).toDouble(),
+        clipped = (j['clipped'] as bool?) ?? false;
+  final int id;
+  final String name;
+  final int? input;
+  final double faderDb;
+  final bool mute;
+  final double peakDb;
+  final double rmsDb;
+  final bool clipped;
+}
+
+class HubSnapshot {
+  HubSnapshot(Map<String, dynamic> j)
+      : name = (j['name'] as String?) ?? 'Zynko Hub',
+        addresses = ((j['addresses'] as List?) ?? []).cast<String>(),
+        port = (j['link_port'] as int?) ?? 0,
+        inputs = ((j['inputs'] as List?) ?? [])
+            .map((e) => InputInfo(e as Map<String, dynamic>))
+            .toList(),
+        pairing = ((j['pairing'] as List?) ?? [])
+            .map((e) => PairInfo(e as Map<String, dynamic>))
+            .toList(),
+        problems = ((j['problems'] as List?) ?? []).cast<String>(),
+        live = (j['program'] as Map?)?['live'] as int?,
+        next = (j['program'] as Map?)?['next'] as int?,
+        black = ((j['program'] as Map?)?['black'] as bool?) ?? false,
+        programFrames = ((j['program'] as Map?)?['frames'] as int?) ?? 0,
+        programSkipped = ((j['program'] as Map?)?['skipped'] as int?) ?? 0,
+        fps = (((j['program'] as Map?)?['fps'] as num?) ?? 30).toDouble(),
+        preset = ((j['sound'] as Map?)?['preset'] as String?) ?? 'Preaching',
+        masterDb = (((j['sound'] as Map?)?['master_db'] as num?) ?? 0).toDouble(),
+        masterPeakDb = (((j['sound'] as Map?)?['master_peak_db'] as num?) ?? -120).toDouble(),
+        masterRmsDb = (((j['sound'] as Map?)?['master_rms_db'] as num?) ?? -120).toDouble(),
+        talkAll = ((j['sound'] as Map?)?['talk_all'] as bool?) ?? false,
+        channels = (((j['sound'] as Map?)?['channels'] as List?) ?? [])
+            .map((e) => ChannelInfo(e as Map<String, dynamic>))
+            .toList();
+
+  HubSnapshot.empty() : this(const {});
+
+  final String name;
+  final List<String> addresses;
+  final int port;
+  final List<InputInfo> inputs;
+  final List<PairInfo> pairing;
+  final List<String> problems;
+  final int? live;
+  final int? next;
+  final bool black;
+  final int programFrames;
+  final int programSkipped;
+  final double fps;
+  final String preset;
+  final double masterDb;
+  final double masterPeakDb;
+  final double masterRmsDb;
+  final bool talkAll;
+  final List<ChannelInfo> channels;
+
+  InputInfo? input(int? id) {
+    if (id == null) return null;
+    for (final i in inputs) {
+      if (i.id == id) return i;
+    }
+    return null;
+  }
+
+  ChannelInfo? channelFor(int input) {
+    for (final c in channels) {
+      if (c.input == input) return c;
+    }
+    return null;
+  }
+}
