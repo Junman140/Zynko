@@ -116,22 +116,34 @@ void main() {
 
     final ctx = _nav.currentContext!;
     showDialog<void>(context: ctx, builder: (_) => PairSheet(hub: hub));
-    await t.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 60));
+    }
     await _shot(t, key, '3-add-camera');
     _nav.currentState!.pop();
-    await t.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 60));
+    }
 
     showDialog<void>(context: ctx, builder: (_) => CameraSheet(hub: hub, input: 1));
-    await t.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 60));
+    }
     await _shot(t, key, '4-camera');
     _nav.currentState!.pop();
-    await t.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 60));
+    }
 
     showDialog<void>(context: ctx, builder: (_) => OutputsSheet(snap: hub.snap));
-    await t.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 60));
+    }
     await _shot(t, key, '5-outputs');
     _nav.currentState!.pop();
-    await t.pump(const Duration(milliseconds: 400));
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 60));
+    }
 
     await t.pumpWidget(const SizedBox());
     hub.dispose();

@@ -240,7 +240,7 @@ class _SwitcherArea extends StatelessWidget {
           child: s.inputs.isEmpty
               ? const _EmptyCameras()
               : LayoutBuilder(builder: (context, c) {
-                  final cols = c.maxWidth > 1100 ? 4 : 3;
+                  final cols = c.maxWidth > 1100 ? 5 : (c.maxWidth > 800 ? 4 : 3);
                   return GridView.count(
                     crossAxisCount: cols,
                     mainAxisSpacing: 12,
