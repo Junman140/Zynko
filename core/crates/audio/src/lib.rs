@@ -16,7 +16,7 @@ pub mod route;
 pub mod soundcard;
 pub mod wav;
 
-pub use engine::{AudioSink, SoundEngine, SoundInput, SoundStats};
+pub use engine::{AudioSink, NETWORK_BUFFER_MS, SoundEngine, SoundInput, SoundStats};
 pub use meter::{Meter, MeterReading};
 pub use mixer::{ChannelSettings, Mixer, MixerReading};
 pub use preset::Preset;

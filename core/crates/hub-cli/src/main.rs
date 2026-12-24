@@ -28,7 +28,7 @@ use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
-use zynko_audio::{ChannelSettings, Preset, SoundEngine, SoundInput};
+use zynko_audio::{ChannelSettings, NETWORK_BUFFER_MS, Preset, SoundEngine, SoundInput};
 use zynko_discovery::{Advertiser, DeviceIdentity, HubAnnouncement};
 use zynko_engine::compositor::CpuCompositorConfig;
 use zynko_engine::{Command, CpuCompositor, Engine, EngineConfig, FrameRate, InputId, testsrc};
@@ -399,7 +399,13 @@ fn main() {
                     if let Some(old) = cameras.lock().remove(&camera) {
                         sound.remove_input(old.sound.id());
                     }
-                    let snd = sound.add_input(ChannelSettings::microphone(&name), 2, 48_000);
+                    // Phone sound arrives in bursts over the network.
+                    let snd = sound.add_input_buffered(
+                        ChannelSettings::microphone(&name),
+                        2,
+                        48_000,
+                        NETWORK_BUFFER_MS,
+                    );
                     let input_stream = StreamInput::listen(
                         StreamConfig {
                             port: srt_port,

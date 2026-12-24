@@ -26,6 +26,7 @@ pub trait AudioSink: Send {
 pub struct SoundInput {
     id: u32,
     buffer: Arc<Mutex<DriftBuffer>>,
+    buffer_ms: f32,
 }
 
 impl SoundInput {
@@ -44,7 +45,7 @@ impl SoundInput {
     pub fn push_at(&self, sample_rate: u32, planar: &[&[f32]]) {
         let mut b = self.buffer.lock();
         if b.source_rate() != sample_rate && sample_rate >= 8_000 {
-            *b = DriftBuffer::with_rate(b.channels(), INPUT_BUFFER_MS, sample_rate);
+            *b = DriftBuffer::with_rate(b.channels(), self.buffer_ms, sample_rate);
         }
         b.push(planar);
     }
@@ -94,6 +95,11 @@ pub struct SoundEngine {
 /// How much sound each input keeps waiting, to ride out network jitter.
 const INPUT_BUFFER_MS: f32 = 60.0;
 
+/// Sound that comes over Wi-Fi or a cable from a phone arrives in bursts,
+/// so it gets a deeper buffer. The picture is held back by the same amount
+/// (the channel's delay) to keep lip-sync.
+pub const NETWORK_BUFFER_MS: f32 = 150.0;
+
 impl SoundEngine {
     pub fn start(preset: Preset) -> Self {
         let shared = Arc::new(Shared {
@@ -125,10 +131,22 @@ impl SoundEngine {
         channels: usize,
         sample_rate: u32,
     ) -> SoundInput {
+        self.add_input_buffered(settings, channels, sample_rate, INPUT_BUFFER_MS)
+    }
+
+    /// Like [`add_input`](Self::add_input), with a buffer of `buffer_ms`
+    /// for sound that arrives unevenly (see [`NETWORK_BUFFER_MS`]).
+    pub fn add_input_buffered(
+        &self,
+        settings: ChannelSettings,
+        channels: usize,
+        sample_rate: u32,
+        buffer_ms: f32,
+    ) -> SoundInput {
         let channels = channels.clamp(1, 2);
         let buffer = Arc::new(Mutex::new(DriftBuffer::with_rate(
             channels,
-            INPUT_BUFFER_MS,
+            buffer_ms,
             sample_rate,
         )));
         let mut st = self.shared.state.lock();
@@ -141,7 +159,11 @@ impl SoundEngine {
             buffer: buffer.clone(),
             scratch: vec![vec![0.0; BLOCK]; channels],
         });
-        SoundInput { id, buffer }
+        SoundInput {
+            id,
+            buffer,
+            buffer_ms,
+        }
     }
 
     pub fn remove_input(&self, id: u32) {
