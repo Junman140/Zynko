@@ -426,6 +426,7 @@ fn serve(sock: TcpStream, tls: Arc<rustls::ServerConfig>, s: &Arc<Shared>) -> st
             srt_port,
             srt_passphrase: phone.srt_passphrase.clone(),
             stream: s.stream.clone(),
+            addresses: local_addresses(),
         },
     )?;
     let (otx, orx) = channel::<HubMsg>();
@@ -521,4 +522,30 @@ fn serve(sock: TcpStream, tls: Arc<rustls::ServerConfig>, s: &Arc<Shared>) -> st
     }
     send_event(LinkEvent::Disconnected { device_id });
     result
+}
+
+/// This computer's IPv4 addresses that phones can reach it on.
+pub fn local_addresses() -> Vec<String> {
+    let mut out = Vec::new();
+    let o = if cfg!(windows) {
+        std::process::Command::new("ipconfig").output()
+    } else {
+        std::process::Command::new("hostname").arg("-I").output()
+    };
+    if let Ok(o) = o {
+        let text = String::from_utf8_lossy(&o.stdout);
+        for word in text.split_whitespace() {
+            let w = word.trim_end_matches(|c: char| !c.is_ascii_digit());
+            if let Ok(ip) = w.parse::<std::net::Ipv4Addr>()
+                && !ip.is_loopback()
+                && !ip.is_unspecified()
+                && ip.octets()[3] != 255
+                && ip.octets()[0] != 255
+                && !out.contains(&ip.to_string())
+            {
+                out.push(ip.to_string());
+            }
+        }
+    }
+    out
 }

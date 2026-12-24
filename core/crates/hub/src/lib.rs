@@ -1077,28 +1077,7 @@ pub fn load_identity(dir: &PathBuf, name: &str) -> CameraIdentity {
 
 /// This computer's IPv4 addresses that phones can type in.
 pub fn local_addresses() -> Vec<String> {
-    let mut out = Vec::new();
-    let o = if cfg!(windows) {
-        std::process::Command::new("ipconfig").output()
-    } else {
-        std::process::Command::new("hostname").arg("-I").output()
-    };
-    if let Ok(o) = o {
-        let text = String::from_utf8_lossy(&o.stdout);
-        for word in text.split_whitespace() {
-            let w = word.trim_end_matches(|c: char| !c.is_ascii_digit());
-            if let Ok(ip) = w.parse::<std::net::Ipv4Addr>()
-                && !ip.is_loopback()
-                && !ip.is_unspecified()
-                && ip.octets()[3] != 255
-                && ip.octets()[0] != 255
-                && !out.contains(&ip.to_string())
-            {
-                out.push(ip.to_string());
-            }
-        }
-    }
-    out
+    zynko_link::local_addresses()
 }
 
 #[cfg(test)]

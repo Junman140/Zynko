@@ -115,6 +115,8 @@ sealed class HubMsg {
         val srtPort: Int,
         val srtPassphrase: String,
         val stream: StreamSettings,
+        /** Every address of the hub, to send over a cable when there is one. */
+        val addresses: List<String> = emptyList(),
     ) : HubMsg()
     data class Rejected(val reason: String) : HubMsg()
     data class Tally(val live: Boolean, val next: Boolean) : HubMsg()
@@ -139,6 +141,7 @@ sealed class HubMsg {
                     srtPort = j.getInt("srt_port"),
                     srtPassphrase = j.getString("srt_passphrase"),
                     stream = StreamSettings.from(j.getJSONObject("stream")),
+                    addresses = j.optJSONArray("addresses")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty(),
                 )
                 "rejected" -> Rejected(j.optString("reason"))
                 "tally" -> Tally(j.getBoolean("live"), j.getBoolean("next"))

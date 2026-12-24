@@ -98,6 +98,10 @@ pub enum HubMsg {
         srt_port: u16,
         srt_passphrase: String,
         stream: StreamSettings,
+        /// Every address of the hub, so a phone that is also on a cable
+        /// (USB tethering) can send its picture over the cable.
+        #[serde(default)]
+        addresses: Vec<String>,
     },
     Rejected {
         reason: String,

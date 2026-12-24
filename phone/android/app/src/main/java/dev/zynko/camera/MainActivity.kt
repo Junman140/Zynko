@@ -110,10 +110,24 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
      */
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        if (!BuildConfig.DEBUG || !intent.getBooleanExtra("zynko_flash", false)) return
+        if (!BuildConfig.DEBUG) return
+        // Test builds only: send over Wi-Fi (or back over the cable), to
+        // compare the two.
+        if (intent.hasExtra("zynko_wifi")) {
+            wiredFailed = intent.getBooleanExtra("zynko_wifi", false)
+            startStreaming()
+            return
+        }
+        if (!intent.getBooleanExtra("zynko_flash", false)) return
         val root = flashRoot ?: return
         val white = android.view.View(this).apply { setBackgroundColor(android.graphics.Color.WHITE) }
         root.addView(white, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // The frame after the white one is drawn: when the screen is lit.
+        android.view.Choreographer.getInstance().postFrameCallback {
+            android.view.Choreographer.getInstance().postFrameCallback {
+                android.util.Log.i("ZynkoFlash", "lit ${System.currentTimeMillis()}")
+            }
+        }
         main.postDelayed({ root.removeView(white) }, 500)
     }
 
@@ -612,13 +626,45 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
 
     // ---------- Streaming ----------
 
+    /** Set when sending over the cable failed, so the next try uses Wi-Fi. */
+    private var wiredFailed = false
+
+    /**
+     * When the phone is also on a USB cable to the hub (USB tethering), the
+     * hub's address on that cable: the picture goes over the cable, which is
+     * steadier and quicker than Wi-Fi. Control stays where it connected.
+     */
+    private fun wiredHost(w: HubMsg.Welcome): String? {
+        if (wiredFailed) return null
+        val cable = try {
+            java.net.NetworkInterface.getNetworkInterfaces().toList()
+                .filter { it.isUp && (it.name.startsWith("usb") || it.name.startsWith("rndis") || it.name.startsWith("ncm")) }
+                .flatMap { i -> i.interfaceAddresses.filter { it.address is java.net.Inet4Address } }
+        } catch (_: Exception) {
+            emptyList()
+        }
+        for (a in cable) {
+            val mine = a.address.address
+            val bits = a.networkPrefixLength.toInt().coerceIn(8, 30)
+            for (h in w.addresses) {
+                val theirs = try { java.net.InetAddress.getByName(h).address } catch (_: Exception) { continue }
+                if (theirs.size != 4) continue
+                val mask = -1 shl (32 - bits)
+                val m = mine.fold(0) { acc, b -> (acc shl 8) or (b.toInt() and 0xff) }
+                val t = theirs.fold(0) { acc, b -> (acc shl 8) or (b.toInt() and 0xff) }
+                if ((m and mask) == (t and mask) && m != t) return h
+            }
+        }
+        return null
+    }
+
     /** Stream changes run one at a time, so a reconnect can't race a stop. */
     private val streamLock = Mutex()
     private var watchJob: Job? = null
 
     private fun startStreaming() {
         val w = welcome ?: return
-        val host = hubHost ?: return
+        val host = wiredHost(w) ?: hubHost ?: return
         if (streamer == null) return
         streamJob?.cancel()
         // The old streamer stops on purpose here; don't treat that as a drop.
@@ -656,18 +702,21 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                             gopDurationInS = st.keyFrameS.toFloat(),
                         ),
                     )
-                    s.open(SrtMediaDescriptor(host = host, port = w.srtPort, passPhrase = w.srtPassphrase, latency = 120))
+                    // A cable needs little time to resend lost packets; Wi-Fi more.
+                    val latency = if (host != hubHost) 40 else 120
+                    s.open(SrtMediaDescriptor(host = host, port = w.srtPort, passPhrase = w.srtPassphrase, latency = latency))
                     s.startStream()
                     streamedOnce = true
                 }
                 setDot(Palette.NEXT)
                 val st = w.stream
-                status.text = "${w.hubName} · ${st.height}p${st.fps}"
+                status.text = "${w.hubName} · ${st.height}p${st.fps}" + if (host != hubHost) " · cable" else ""
                 sendStatusSoon()
                 watchStream()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
+                if (host != hubHost) wiredFailed = true
                 status.text = "Couldn't send to the hub: ${e.message ?: "unknown error"}"
                 setDot(Palette.WARN)
                 main.postDelayed({ if (welcome != null) startStreaming() }, 2000)

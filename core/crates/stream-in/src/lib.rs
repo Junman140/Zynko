@@ -41,7 +41,8 @@ impl Default for StreamConfig {
     fn default() -> Self {
         Self {
             port: 9710,
-            latency_ms: 120,
+            // The phone asks for more on Wi-Fi; SRT uses the larger of the two.
+            latency_ms: 40,
             width: 1920,
             height: 1080,
             ffmpeg: PathBuf::from("ffmpeg"),
@@ -218,6 +219,9 @@ pub fn ffmpeg_args(c: &StreamConfig, audio_port: u16) -> Vec<String> {
         "discardcorrupt",
         "-flags",
         "low_delay",
+        // No waiting in the MPEG-TS reader to reorder packets.
+        "-max_delay",
+        "0",
         "-probesize",
         "65536",
         "-analyzeduration",
@@ -348,7 +352,7 @@ mod tests {
         };
         let a = ffmpeg_args(&c, 5555);
         let url = &a[a.iter().position(|x| x == "-i").unwrap() + 1];
-        assert!(url.starts_with("srt://0.0.0.0:9710?mode=listener&latency=120000"));
+        assert!(url.starts_with("srt://0.0.0.0:9710?mode=listener&latency=40000"));
         assert!(url.contains("passphrase=church-cams-2026"));
         assert!(a.contains(&"tcp://127.0.0.1:5555".to_string()));
         assert!(a.iter().any(|x| x.contains("scale=1920:1080")));
