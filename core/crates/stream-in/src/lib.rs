@@ -222,6 +222,21 @@ pub fn ffmpeg_args(c: &StreamConfig, audio_port: u16) -> Vec<String> {
     ]
     .iter()
     .map(|s| s.to_string())
+    .chain(
+        // For checking a camera: ZYNKO_RECORD_TS=/path keeps a copy of the
+        // stream exactly as it arrived.
+        std::env::var("ZYNKO_RECORD_TS")
+            .ok()
+            .filter(|p| !p.is_empty())
+            .map(|p| {
+                ["-map", "0", "-c", "copy", "-f", "mpegts", "-y"]
+                    .iter()
+                    .map(|s| s.to_string())
+                    .chain([format!("{p}.{}.ts", c.port)])
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default(),
+    )
     .collect()
 }
 
