@@ -34,7 +34,6 @@ import androidx.lifecycle.lifecycleScope
 import android.media.MediaRecorder
 import io.github.thibaultbee.streampack.core.elements.sources.audio.audiorecord.MicrophoneSourceFactory
 import io.github.thibaultbee.streampack.core.elements.sources.video.camera.ICameraSource
-import io.github.thibaultbee.streampack.core.pipelines.AudioInputMode
 import io.github.thibaultbee.streampack.core.elements.sources.video.camera.extensions.backCameras
 import io.github.thibaultbee.streampack.core.elements.sources.video.camera.extensions.cameraManager
 import io.github.thibaultbee.streampack.core.elements.sources.video.camera.extensions.frontCameras
@@ -327,14 +326,12 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         lifecycleScope.launch {
             try {
                 val cam = cameraId()
-                // Raw microphone (no noise suppression or echo cancelling,
-                // which spoil music), captured on its own thread so the
-                // encoder never makes it wait and drop sound.
+                // Raw microphone: no noise suppression or echo cancelling,
+                // which spoil music and cost the phone time.
                 val s = cameraSingleStreamer(
                     this@MainActivity,
                     cam,
                     audioSourceFactory = MicrophoneSourceFactory(MediaRecorder.AudioSource.MIC, emptySet()),
-                    audioInputMode = AudioInputMode.PUSH,
                 )
                 streamer = s
                 tray.findLenses(cam)
