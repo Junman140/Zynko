@@ -92,6 +92,15 @@ pub struct ChannelState {
     pub input: Option<u32>,
     pub fader_db: f32,
     pub mute: bool,
+    pub gain_db: f32,
+    pub high_pass_hz: f32,
+    pub low_db: f32,
+    pub mid_db: f32,
+    pub mid_hz: f32,
+    pub high_db: f32,
+    pub leveller: bool,
+    pub pan: f32,
+    pub delay_ms: f32,
     pub peak_db: f32,
     pub rms_db: f32,
     pub clipped: bool,
@@ -101,20 +110,61 @@ pub struct ChannelState {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "do", rename_all = "snake_case")]
 pub enum HubCommand {
-    Preview { input: u32 },
+    Preview {
+        input: u32,
+    },
     Cut,
-    Auto { frames: u32 },
-    FadeToBlack { frames: u32 },
-    AcceptPhone { device_id: String },
-    RejectPhone { device_id: String },
-    ForgetPhone { device_id: String },
-    Zoom { input: u32, ratio: f32 },
-    TalkAll { on: bool },
-    Talk { input: u32, on: bool },
-    Fader { channel: u32, db: f32 },
-    Mute { channel: u32, on: bool },
-    Preset { name: String },
-    MasterDb { db: f32 },
+    Auto {
+        frames: u32,
+    },
+    FadeToBlack {
+        frames: u32,
+    },
+    AcceptPhone {
+        device_id: String,
+    },
+    RejectPhone {
+        device_id: String,
+    },
+    ForgetPhone {
+        device_id: String,
+    },
+    Zoom {
+        input: u32,
+        ratio: f32,
+    },
+    TalkAll {
+        on: bool,
+    },
+    Talk {
+        input: u32,
+        on: bool,
+    },
+    Fader {
+        channel: u32,
+        db: f32,
+    },
+    Mute {
+        channel: u32,
+        on: bool,
+    },
+    Preset {
+        name: String,
+    },
+    MasterDb {
+        db: f32,
+    },
+    /// Change any of a sound channel's settings.
+    Channel {
+        channel: u32,
+        set: crate::channel::ChannelEdit,
+    },
+    /// One-tap clean-up for what is plugged in: Speech, Singing,
+    /// Instrument or Line.
+    ChannelPreset {
+        channel: u32,
+        name: String,
+    },
 }
 
 #[cfg(test)]

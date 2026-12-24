@@ -81,6 +81,10 @@ class HubController extends ChangeNotifier {
   void mute(int channel, bool on) => send({'do': 'mute', 'channel': channel, 'on': on});
   void preset(String name) => send({'do': 'preset', 'name': name});
   void masterDb(double db) => send({'do': 'master_db', 'db': db});
+  void channel(int channel, Map<String, Object?> set) =>
+      send({'do': 'channel', 'channel': channel, 'set': set});
+  void channelPreset(int channel, String name) =>
+      send({'do': 'channel_preset', 'channel': channel, 'name': name});
 
   @override
   void dispose() {

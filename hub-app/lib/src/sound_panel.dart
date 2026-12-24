@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'channel_screen.dart';
 import 'controller.dart';
 import 'model.dart';
 import 'theme.dart';
@@ -55,6 +56,8 @@ class SoundPanel extends StatelessWidget {
                             mute: c.mute,
                             onFader: (v) => hub.fader(c.id, v),
                             onMute: () => hub.mute(c.id, !c.mute),
+                            onOpen: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                                builder: (_) => ChannelScreen(hub: hub, channel: c.id))),
                           ),
                       ],
                     ),
@@ -108,6 +111,7 @@ class _Strip extends StatelessWidget {
     required this.mute,
     required this.onFader,
     this.onMute,
+    this.onOpen,
     this.master = false,
   });
   final String name;
@@ -119,6 +123,7 @@ class _Strip extends StatelessWidget {
   final bool master;
   final ValueChanged<double> onFader;
   final VoidCallback? onMute;
+  final VoidCallback? onOpen;
 
   // Meter: -60 dB at the bottom, 0 dB at the top.
   static double _meter(double db) => ((db + 60) / 60).clamp(0.0, 1.0);
@@ -135,11 +140,25 @@ class _Strip extends StatelessWidget {
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: master ? Z.lineStrong : const Color(0xFF2A2A30))),
       child: Column(children: [
-        Text(name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-        Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Z.muted, fontSize: 10.5)),
+        InkWell(
+          onTap: onOpen,
+          borderRadius: BorderRadius.circular(4),
+          child: Tooltip(
+            message: onOpen == null ? '' : 'Open this channel',
+            child: Column(children: [
+              Text(name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                      decoration: onOpen == null ? null : TextDecoration.underline,
+                      decorationColor: Z.idle)),
+              Text(sub,
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Z.muted, fontSize: 10.5)),
+            ]),
+          ),
+        ),
         const SizedBox(height: 8),
         Expanded(
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [

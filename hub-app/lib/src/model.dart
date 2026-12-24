@@ -76,7 +76,25 @@ class ChannelInfo {
         mute = (j['mute'] as bool?) ?? false,
         peakDb = ((j['peak_db'] as num?) ?? -120).toDouble(),
         rmsDb = ((j['rms_db'] as num?) ?? -120).toDouble(),
-        clipped = (j['clipped'] as bool?) ?? false;
+        clipped = (j['clipped'] as bool?) ?? false,
+        gainDb = ((j['gain_db'] as num?) ?? 0).toDouble(),
+        highPassHz = ((j['high_pass_hz'] as num?) ?? 0).toDouble(),
+        lowDb = ((j['low_db'] as num?) ?? 0).toDouble(),
+        midDb = ((j['mid_db'] as num?) ?? 0).toDouble(),
+        midHz = ((j['mid_hz'] as num?) ?? 2500).toDouble(),
+        highDb = ((j['high_db'] as num?) ?? 0).toDouble(),
+        leveller = (j['leveller'] as bool?) ?? false,
+        pan = ((j['pan'] as num?) ?? 0).toDouble(),
+        delayMs = ((j['delay_ms'] as num?) ?? 0).toDouble();
+  final double gainDb;
+  final double highPassHz;
+  final double lowDb;
+  final double midDb;
+  final double midHz;
+  final double highDb;
+  final bool leveller;
+  final double pan;
+  final double delayMs;
   final int id;
   final String name;
   final int? input;
@@ -139,6 +157,13 @@ class HubSnapshot {
     if (id == null) return null;
     for (final i in inputs) {
       if (i.id == id) return i;
+    }
+    return null;
+  }
+
+  ChannelInfo? channel(int id) {
+    for (final c in channels) {
+      if (c.id == id) return c;
     }
     return null;
   }

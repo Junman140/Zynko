@@ -13,6 +13,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zynko_hub/src/camera_sheet.dart';
+import 'package:zynko_hub/src/channel_screen.dart';
 import 'package:zynko_hub/src/controller.dart';
 import 'package:zynko_hub/src/live_screen.dart';
 import 'package:zynko_hub/src/model.dart';
@@ -104,7 +105,7 @@ void main() {
         'master_peak_db': -9,
         'master_rms_db': -18,
         'channels': [
-          {'id': 1, 'name': 'Pulpit', 'input': 1, 'fader_db': -2, 'peak_db': -8},
+          {'id': 1, 'name': 'Pulpit', 'input': 1, 'fader_db': -2, 'peak_db': -8, 'high_pass_hz': 100, 'leveller': true, 'low_db': -2, 'mid_db': 1.5, 'mid_hz': 3000, 'delay_ms': 120},
           {'id': 2, 'name': 'Wide shot', 'input': 2, 'fader_db': -12, 'peak_db': -30},
           {'id': 3, 'name': 'Choir', 'input': 3, 'fader_db': -6, 'mute': true, 'peak_db': -20},
         ],
@@ -140,6 +141,16 @@ void main() {
       await t.pump(const Duration(milliseconds: 60));
     }
     await _shot(t, key, '5-outputs');
+    _nav.currentState!.pop();
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 60));
+    }
+
+    _nav.currentState!.push(MaterialPageRoute<void>(builder: (_) => ChannelScreen(hub: hub, channel: 1)));
+    for (var i = 0; i < 8; i++) {
+      await t.pump(const Duration(milliseconds: 60));
+    }
+    await _shot(t, key, '6-sound-channel');
     _nav.currentState!.pop();
     for (var i = 0; i < 8; i++) {
       await t.pump(const Duration(milliseconds: 60));

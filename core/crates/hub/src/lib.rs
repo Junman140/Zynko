@@ -5,6 +5,7 @@
 //! [`HubCommand`], read [`Hub::state`], and take [`HubEvent`]s for the
 //! few things that need an answer, such as a phone asking to pair.
 
+pub mod channel;
 pub mod state;
 pub mod thumbs;
 
@@ -25,6 +26,7 @@ use zynko_ndi::{Ndi, ProgramSink};
 use zynko_pairing::CameraIdentity;
 use zynko_stream_in::{StreamConfig, StreamInput};
 
+pub use channel::{CHANNEL_PRESETS, ChannelEdit};
 pub use state::*;
 pub use thumbs::Thumbnail;
 use thumbs::{ThumbSink, ThumbSlot};
@@ -608,6 +610,16 @@ impl Worker {
                 self.master_db = db;
                 self.sound.set_master_db(db);
             }
+            HubCommand::Channel { channel, set } => {
+                self.change_channel(channel, |s| channel::apply(s, &set))
+            }
+            HubCommand::ChannelPreset { channel, name } => {
+                let mut ok = true;
+                self.change_channel(channel, |s| ok = channel::channel_preset(s, &name));
+                if !ok {
+                    self.problem(format!("There's no channel preset called {name}."));
+                }
+            }
         }
     }
 
@@ -723,6 +735,15 @@ impl Worker {
                         .map(|(n, _)| *n),
                     fader_db: s.as_ref().map(|s| s.fader_db).unwrap_or(0.0),
                     mute: s.as_ref().is_some_and(|s| s.mute),
+                    gain_db: s.as_ref().map(|s| s.gain_db).unwrap_or(0.0),
+                    high_pass_hz: s.as_ref().map(|s| s.high_pass_hz).unwrap_or(0.0),
+                    low_db: s.as_ref().map(|s| s.low_db).unwrap_or(0.0),
+                    mid_db: s.as_ref().map(|s| s.mid_db).unwrap_or(0.0),
+                    mid_hz: s.as_ref().map(|s| s.mid_hz).unwrap_or(2500.0),
+                    high_db: s.as_ref().map(|s| s.high_db).unwrap_or(0.0),
+                    leveller: s.as_ref().is_some_and(|s| s.compressor.is_some()),
+                    pan: s.as_ref().map(|s| s.pan).unwrap_or(0.0),
+                    delay_ms: s.as_ref().map(|s| s.delay_ms).unwrap_or(0.0),
                     peak_db: m.peak_db,
                     rms_db: m.rms_db,
                     clipped: m.clipped,
