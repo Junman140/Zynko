@@ -31,7 +31,7 @@ android {
 }
 
 dependencies {
-    val streampack = "3.2.1"
+    val streampack = "3.2.0"
     implementation("io.github.thibaultbee.streampack:streampack-core:$streampack")
     implementation("io.github.thibaultbee.streampack:streampack-ui:$streampack")
     implementation("io.github.thibaultbee.streampack:streampack-srt:$streampack")

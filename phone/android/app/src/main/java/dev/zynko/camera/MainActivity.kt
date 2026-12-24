@@ -445,7 +445,8 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                         gopDurationInS = st.keyFrameS.toFloat(),
                     ),
                 )
-                s.startStream(SrtMediaDescriptor(host = host, port = w.srtPort, passPhrase = w.srtPassphrase, latency = 120))
+                s.open(SrtMediaDescriptor(host = host, port = w.srtPort, passPhrase = w.srtPassphrase, latency = 120))
+                s.startStream()
                 setDot(Palette.NEXT)
                 sendStatusSoon()
             } catch (e: Exception) {
@@ -458,7 +459,12 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
 
     private fun stopStreaming() {
         streamJob?.cancel()
-        lifecycleScope.launch { try { streamer?.stopStream() } catch (_: Exception) {} }
+        lifecycleScope.launch {
+            try {
+                streamer?.stopStream()
+                streamer?.close()
+            } catch (_: Exception) {}
+        }
     }
 
     // ---------- Tally, talk, status ----------
