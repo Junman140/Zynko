@@ -90,6 +90,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
     private var useFront = false
     /** The hub this phone is pairing with; it stays on that hub until paired or cancelled. */
     private var pairingHost: String? = null
+    private val talkback = Talkback { seq, samples, count -> link.send(Protocol.voice(seq, samples, count)) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -428,6 +429,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                 cameraSource()?.settings?.zoom?.setZoomRatio(msg.ratio)
             }
             is HubMsg.Talk -> hubTalking.visibility = if (msg.on && !muted) View.VISIBLE else View.GONE
+            is HubMsg.Voice -> talkback.play(msg.samples)
             is HubMsg.KeyFrame -> {} // The encoder sends one every second anyway.
             else -> {}
         }
@@ -544,6 +546,9 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
     private fun setTalking(on: Boolean) {
         if (muted && on) return
         link.send(Protocol.talk(on))
+        talkback.setTalking(on)
+        // Keep the operator's voice out of the program sound while talking.
+        streamer?.audioInput?.isMuted = on
         talkButton.text = if (on) "Talking" else "Hold to talk"
         talkButton.setTextColor(if (on) Palette.INK else Palette.PAPER)
         talkButton.background = pill(this, if (on) Palette.PAPER else Palette.SCRIM, 24f)
@@ -551,6 +556,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
 
     private fun setMuted(on: Boolean) {
         muted = on
+        talkback.setMuted(on)
         if (on) {
             setTalking(false)
             hubTalking.visibility = View.GONE
@@ -652,6 +658,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         main.removeCallbacks(statusTick)
         finder.stop()
         link.stop()
+        talkback.release()
         lifecycleScope.launch { streamer?.release() }
         super.onDestroy()
     }

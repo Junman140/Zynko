@@ -5,6 +5,35 @@ use serde::{Deserialize, Serialize};
 /// The link's version; a phone and hub that disagree say so plainly.
 pub const LINK_VERSION: u32 = 1;
 
+/// Talkback voice: 16 kHz mono, 16-bit, sent in 20 ms frames.
+pub const VOICE_RATE: u32 = 16_000;
+pub const VOICE_FRAME: usize = 320;
+
+/// Packs voice samples for a message (little-endian 16-bit, base64).
+pub fn encode_voice(samples: &[i16]) -> String {
+    use base64::Engine as _;
+    let mut bytes = Vec::with_capacity(samples.len() * 2);
+    for s in samples {
+        bytes.extend_from_slice(&s.to_le_bytes());
+    }
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+/// Unpacks voice samples; None if the text isn't valid.
+pub fn decode_voice(pcm: &str) -> Option<Vec<i16>> {
+    use base64::Engine as _;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(pcm).ok()?;
+    if bytes.len() % 2 != 0 || bytes.len() > VOICE_FRAME * 2 * 10 {
+        return None;
+    }
+    Some(
+        bytes
+            .chunks_exact(2)
+            .map(|b| i16::from_le_bytes([b[0], b[1]]))
+            .collect(),
+    )
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "t", rename_all = "snake_case")]
 pub enum PhoneMsg {
@@ -25,6 +54,11 @@ pub enum PhoneMsg {
     /// The operator holds or releases Talk.
     Talk {
         on: bool,
+    },
+    /// The operator's voice while Talk is held (see `encode_voice`).
+    Voice {
+        seq: u64,
+        pcm: String,
     },
     Ping {
         n: u64,
@@ -78,6 +112,11 @@ pub enum HubMsg {
     /// The hub operator is talking to this phone (or to everyone).
     Talk {
         on: bool,
+    },
+    /// The hub operator's voice, or another operator's (see `encode_voice`).
+    Voice {
+        seq: u64,
+        pcm: String,
     },
     /// Send a key frame now (a receiver just started).
     KeyFrame,
@@ -152,7 +191,18 @@ mod tests {
         assert_eq!(a, pairing_code("AB12", "n1"));
         assert_ne!(a, pairing_code("ab12", "n2"));
         assert_ne!(a, pairing_code("ab13", "n1"));
-        // The phone app checks the same value (PairingCodeTest.kt).
+        // The phone app checks the same value (ProtocolTest.kt).
         assert_eq!(a, "757438");
+    }
+
+    #[test]
+    fn voice_round_trips() {
+        let s: Vec<i16> = (0..320)
+            .map(|i| (i * 97 % 65_000 - 32_000) as i16)
+            .collect();
+        assert_eq!(decode_voice(&encode_voice(&s)), Some(s));
+        assert_eq!(decode_voice("not base64!"), None);
+        // Same vector as the phone app's ProtocolTest.
+        assert_eq!(encode_voice(&[1, -2, 300]), "AQD+/ywB");
     }
 }

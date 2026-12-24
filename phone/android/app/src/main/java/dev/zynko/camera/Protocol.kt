@@ -31,6 +31,29 @@ object Protocol {
         }
 
     fun talk(on: Boolean) = JSONObject().put("t", "talk").put("on", on)
+
+    /** Talkback voice: 16 kHz mono 16-bit, 20 ms frames, like the hub. */
+    const val VOICE_RATE = 16_000
+    const val VOICE_FRAME = 320
+
+    fun encodeVoice(samples: ShortArray, count: Int = samples.size): String {
+        val b = ByteArray(count * 2)
+        for (i in 0 until count) {
+            val v = samples[i].toInt()
+            b[2 * i] = (v and 0xff).toByte()
+            b[2 * i + 1] = ((v shr 8) and 0xff).toByte()
+        }
+        return java.util.Base64.getEncoder().encodeToString(b)
+    }
+
+    fun decodeVoice(pcm: String): ShortArray? {
+        val b = try { java.util.Base64.getDecoder().decode(pcm) } catch (_: IllegalArgumentException) { return null }
+        if (b.size % 2 != 0 || b.size > VOICE_FRAME * 20) return null
+        return ShortArray(b.size / 2) { i -> ((b[2 * i].toInt() and 0xff) or (b[2 * i + 1].toInt() shl 8)).toShort() }
+    }
+
+    fun voice(seq: Long, samples: ShortArray, count: Int = samples.size) =
+        JSONObject().put("t", "voice").put("seq", seq).put("pcm", encodeVoice(samples, count))
     fun ping(n: Long) = JSONObject().put("t", "ping").put("n", n)
     fun pong(n: Long) = JSONObject().put("t", "pong").put("n", n)
 
@@ -97,6 +120,7 @@ sealed class HubMsg {
     data class Tally(val live: Boolean, val next: Boolean) : HubMsg()
     data class Zoom(val ratio: Float) : HubMsg()
     data class Talk(val on: Boolean) : HubMsg()
+    class Voice(val seq: Long, val samples: ShortArray) : HubMsg()
     data object KeyFrame : HubMsg()
     data class Ping(val n: Long) : HubMsg()
     data class Pong(val n: Long) : HubMsg()
@@ -118,6 +142,7 @@ sealed class HubMsg {
                 "tally" -> Tally(j.getBoolean("live"), j.getBoolean("next"))
                 "zoom" -> Zoom(j.getDouble("ratio").toFloat())
                 "talk" -> Talk(j.getBoolean("on"))
+                "voice" -> Protocol.decodeVoice(j.getString("pcm"))?.let { Voice(j.optLong("seq"), it) }
                 "key_frame" -> KeyFrame
                 "ping" -> Ping(j.getLong("n"))
                 "pong" -> Pong(j.getLong("n"))

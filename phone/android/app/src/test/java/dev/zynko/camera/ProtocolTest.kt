@@ -22,4 +22,15 @@ class ProtocolTest {
         assertEquals(30, w.stream.fps)
         assertNull(HubMsg.parse("""{"t":"something_new"}"""))
     }
+
+    @Test
+    fun voiceMatchesTheHub() {
+        // Little-endian 16-bit in base64, as zynko-link's encode_voice.
+        val s = shortArrayOf(1, -2, 300)
+        assertEquals("AQD+/ywB", Protocol.encodeVoice(s))
+        org.junit.Assert.assertArrayEquals(s, Protocol.decodeVoice("AQD+/ywB"))
+        val v = HubMsg.parse("""{"t":"voice","seq":4,"pcm":"AQD+/ywB"}""") as HubMsg.Voice
+        assertEquals(4L, v.seq)
+        org.junit.Assert.assertArrayEquals(s, v.samples)
+    }
 }

@@ -25,7 +25,10 @@ use rand::RngCore;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use zynko_pairing::CameraIdentity;
 
-pub use messages::{HubMsg, LINK_VERSION, PhoneMsg, PhoneStatus, StreamSettings, pairing_code};
+pub use messages::{
+    HubMsg, LINK_VERSION, PhoneMsg, PhoneStatus, StreamSettings, VOICE_FRAME, VOICE_RATE,
+    decode_voice, encode_voice, pairing_code,
+};
 pub use store::{PairedPhone, PhoneStore};
 
 pub struct LinkConfig {
@@ -63,6 +66,11 @@ pub enum LinkEvent {
     Talk {
         device_id: String,
         on: bool,
+    },
+    /// A camera operator's voice (16 kHz mono) while they hold Talk.
+    Voice {
+        device_id: String,
+        samples: Vec<i16>,
     },
     Disconnected {
         device_id: String,
@@ -222,6 +230,29 @@ impl HubLink {
     pub fn set_talk_all(&self, on: bool) {
         for c in self.shared.conns.lock().unwrap().values() {
             let _ = c.out.send(HubMsg::Talk { on });
+        }
+    }
+
+    /// Sends the hub operator's voice (16 kHz mono, any length; 20 ms is
+    /// usual) to one phone.
+    pub fn send_voice(&self, device_id: &str, seq: u64, samples: &[i16]) -> bool {
+        self.send(
+            device_id,
+            HubMsg::Voice {
+                seq,
+                pcm: encode_voice(samples),
+            },
+        )
+    }
+
+    /// Sends the hub operator's voice to every connected phone.
+    pub fn send_voice_all(&self, seq: u64, samples: &[i16]) {
+        let pcm = encode_voice(samples);
+        for c in self.shared.conns.lock().unwrap().values() {
+            let _ = c.out.send(HubMsg::Voice {
+                seq,
+                pcm: pcm.clone(),
+            });
         }
     }
 
@@ -444,6 +475,14 @@ fn serve(sock: TcpStream, tls: Arc<rustls::ServerConfig>, s: &Arc<Shared>) -> st
                         device_id: device_id.clone(),
                         on,
                     }),
+                    PhoneMsg::Voice { pcm, .. } => {
+                        if let Some(samples) = decode_voice(&pcm) {
+                            send_event(LinkEvent::Voice {
+                                device_id: device_id.clone(),
+                                samples,
+                            });
+                        }
+                    }
                     PhoneMsg::Ping { n } => {
                         if let Err(e) = write_msg(reader.get_mut(), &HubMsg::Pong { n }) {
                             break Err(e);

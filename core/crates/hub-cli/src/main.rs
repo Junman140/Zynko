@@ -11,14 +11,18 @@
 //!   so you can watch the tally border change on the phone.
 //!
 //! Typed commands: `a` accept, `r` reject, `1`..`9` put that camera on
-//! Preview, `c` cut, `m` mix, `t` talk to all on/off, `z 2.0` zoom all,
-//! `q` quit.
+//! Preview, `c` cut, `m` mix, `t` talk to all on/off (your microphone,
+//! `--mic` names it), `beep` send a test tone, `z 2.0` zoom all, `q` quit.
+//! Operators' talkback plays on this computer's speaker.
+//!
+//! Stream settings: `--height 720`, `--bitrate 6000`, `--codec hevc`, `--fps 30`.
 //!
 //! cargo run --release -p zynko-hub-cli -- --switch 5 --seconds 120
 
 use std::collections::HashMap;
-use std::io::BufRead;
+use std::io::{BufRead, Read, Write};
 use std::path::PathBuf;
+use std::process::{Child, ChildStdin, Command as Proc, Stdio};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::{Duration, Instant};
@@ -28,7 +32,7 @@ use zynko_audio::{ChannelSettings, Preset, SoundEngine, SoundInput};
 use zynko_discovery::{Advertiser, DeviceIdentity, HubAnnouncement};
 use zynko_engine::compositor::CpuCompositorConfig;
 use zynko_engine::{Command, CpuCompositor, Engine, EngineConfig, FrameRate, InputId, testsrc};
-use zynko_link::{HubLink, LinkConfig, LinkEvent, StreamSettings};
+use zynko_link::{HubLink, LinkConfig, LinkEvent, StreamSettings, VOICE_FRAME, VOICE_RATE};
 use zynko_ndi::{Ndi, ProgramSink};
 use zynko_pairing::CameraIdentity;
 use zynko_stream_in::{StreamConfig, StreamInput};
@@ -80,12 +84,114 @@ fn stdin_lines() -> Receiver<String> {
     rx
 }
 
+/// The hub operator's microphone, read through FFmpeg while Talk is on.
+fn start_mic(link: Arc<HubLink>, mic: &str) -> std::io::Result<Child> {
+    let mut args: Vec<String> = Vec::new();
+    if cfg!(windows) {
+        args.extend([
+            "-f".into(),
+            "dshow".into(),
+            "-i".into(),
+            format!("audio={mic}"),
+        ]);
+    } else {
+        args.extend(["-f".into(), "pulse".into(), "-i".into(), mic.into()]);
+    }
+    let mut child = Proc::new("ffmpeg")
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-nostdin",
+            "-fflags",
+            "nobuffer",
+        ])
+        .args(&args)
+        .args([
+            "-ac",
+            "1",
+            "-ar",
+            &VOICE_RATE.to_string(),
+            "-f",
+            "s16le",
+            "pipe:1",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit())
+        .spawn()?;
+    let mut out = child.stdout.take().unwrap();
+    std::thread::spawn(move || {
+        let mut buf = vec![0u8; VOICE_FRAME * 2];
+        let mut seq = 0u64;
+        while out.read_exact(&mut buf).is_ok() {
+            let samples: Vec<i16> = buf
+                .chunks_exact(2)
+                .map(|b| i16::from_le_bytes([b[0], b[1]]))
+                .collect();
+            link.send_voice_all(seq, &samples);
+            seq += 1;
+        }
+    });
+    Ok(child)
+}
+
+/// Sends a one-second tone to every phone, to check the earpiece.
+fn send_beep(link: Arc<HubLink>) {
+    std::thread::spawn(move || {
+        for seq in 0..50u64 {
+            let samples: Vec<i16> = (0..VOICE_FRAME)
+                .map(|i| {
+                    let t = (seq as usize * VOICE_FRAME + i) as f32 / VOICE_RATE as f32;
+                    ((t * 600.0 * std::f32::consts::TAU).sin() * 9000.0) as i16
+                })
+                .collect();
+            link.send_voice_all(seq, &samples);
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
+}
+
+/// The hub's speaker for the operators' voices, played through ffplay.
+fn start_speaker() -> std::io::Result<(Child, ChildStdin)> {
+    let mut child = Proc::new("ffplay")
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-nodisp",
+            "-fflags",
+            "nobuffer",
+            "-flags",
+            "low_delay",
+            "-probesize",
+            "32",
+            "-f",
+            "s16le",
+            "-sample_rate",
+        ])
+        .arg(VOICE_RATE.to_string())
+        .args(["-ch_layout", "mono", "-i", "pipe:0"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::inherit())
+        .spawn()?;
+    let stdin = child.stdin.take().unwrap();
+    Ok((child, stdin))
+}
+
+fn level_db(samples: &[i16]) -> f32 {
+    let peak = samples.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0) as f32;
+    20.0 * (peak.max(1.0) / 32768.0).log10()
+}
+
 fn main() {
     let name = arg("--name").unwrap_or_else(|| "Zynko Hub".into());
     let port: u16 = arg("--port").and_then(|s| s.parse().ok()).unwrap_or(9700);
     let seconds: Option<u64> = arg("--seconds").and_then(|s| s.parse().ok());
     let switch: Option<u64> = arg("--switch").and_then(|s| s.parse().ok());
     let accept_all = flag("--accept");
+    let mic_name = arg("--mic").unwrap_or_else(|| "default".into());
     let fps: u32 = arg("--fps").and_then(|s| s.parse().ok()).unwrap_or(30);
     let data = arg("--data").map(PathBuf::from).unwrap_or_else(|| {
         let home = std::env::var_os("HOME")
@@ -201,6 +307,9 @@ fn main() {
     let lines = stdin_lines();
     let mut pending: Vec<String> = Vec::new();
     let mut talk = false;
+    let mut mic: Option<Child> = None;
+    let mut speaker: Option<(Child, ChildStdin)> = None;
+    let mut heard: HashMap<String, (f32, u32)> = HashMap::new();
     let start = Instant::now();
     let mut next_report = start + Duration::from_secs(5);
     let mut next_switch = switch.map(|s| start + Duration::from_secs(s));
@@ -297,6 +406,22 @@ fn main() {
                         if on { "is talking" } else { "stopped talking" }
                     );
                 }
+                LinkEvent::Voice { device_id, samples } => {
+                    let e = heard.entry(device_id).or_insert((-120.0, 0));
+                    e.0 = e.0.max(level_db(&samples));
+                    e.1 += 1;
+                    if speaker.is_none() {
+                        speaker = start_speaker()
+                            .map_err(|e| eprintln!("Couldn't open the speaker: {e}"))
+                            .ok();
+                    }
+                    if let Some((_, input)) = speaker.as_mut() {
+                        let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
+                        if input.write_all(&bytes).is_err() {
+                            speaker = None;
+                        }
+                    }
+                }
                 LinkEvent::Disconnected { device_id } => {
                     let mut cams = cameras.lock();
                     if let Some(n) = cams
@@ -332,7 +457,26 @@ fn main() {
                 Some("t") => {
                     talk = !talk;
                     link.set_talk_all(talk);
+                    if talk {
+                        match start_mic(link.clone(), &mic_name) {
+                            Ok(c) => mic = Some(c),
+                            Err(e) => eprintln!("Couldn't open the microphone: {e}"),
+                        }
+                    } else if let Some(mut c) = mic.take() {
+                        let _ = c.kill();
+                        let _ = c.wait();
+                    }
                     println!("Talk to all {}", if talk { "on" } else { "off" });
+                }
+                Some("beep") => {
+                    link.set_talk_all(true);
+                    send_beep(link.clone());
+                    println!("Sent a one-second tone to every phone.");
+                    let l = link.clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(Duration::from_millis(1200));
+                        l.set_talk_all(false);
+                    });
                 }
                 Some("z") => {
                     let ratio: f32 = words.next().and_then(|s| s.parse().ok()).unwrap_or(1.0);
@@ -387,6 +531,18 @@ fn main() {
                     } else {
                         "off air"
                     }
+                );
+            }
+            for (d, (peak, frames)) in heard.drain() {
+                let who = cameras
+                    .lock()
+                    .iter()
+                    .find(|(_, c)| c.device_id == d)
+                    .map(|(n, _)| format!("CAM {n}"))
+                    .unwrap_or(d);
+                println!(
+                    "       Talkback from {who}: {:.1} s of voice, peak {peak:.0} dB",
+                    frames as f32 * VOICE_FRAME as f32 / VOICE_RATE as f32
                 );
             }
             println!(

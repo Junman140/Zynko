@@ -137,6 +137,35 @@ fn pair_then_tally_then_reconnect() {
             on: true
         }
     );
+    // Voice both ways: 20 ms frames of 16 kHz mono.
+    let frame: Vec<i16> = (0..320)
+        .map(|i| ((i as f32 * 0.17).sin() * 8000.0) as i16)
+        .collect();
+    for seq in 0..5 {
+        send(
+            &mut phone,
+            &PhoneMsg::Voice {
+                seq,
+                pcm: zynko_link::encode_voice(&frame),
+            },
+        );
+    }
+    for _ in 0..5 {
+        let ev = events.recv_timeout(Duration::from_secs(2)).unwrap();
+        assert_eq!(
+            ev,
+            LinkEvent::Voice {
+                device_id: "phone-abc".into(),
+                samples: frame.clone()
+            }
+        );
+    }
+    assert!(link.send_voice("phone-abc", 9, &frame));
+    let HubMsg::Voice { seq, pcm } = recv(&mut phone) else {
+        panic!("expected voice")
+    };
+    assert_eq!(seq, 9);
+    assert_eq!(zynko_link::decode_voice(&pcm), Some(frame.clone()));
     drop(phone);
     assert!(matches!(
         events.recv_timeout(Duration::from_secs(3)).unwrap(),
