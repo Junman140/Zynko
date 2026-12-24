@@ -153,6 +153,9 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         buildUi()
         hideSystemBars()
         askPermissions()
+        (getSystemService(DISPLAY_SERVICE) as android.hardware.display.DisplayManager)
+            .registerDisplayListener(displayListener, main)
+        if (tilt.canDetectOrientation()) tilt.enable()
     }
 
     // ---------- Layout ----------
@@ -333,6 +336,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         root.addView(overlay, FrameLayout.LayoutParams(dp(440f), WRAP_CONTENT, Gravity.CENTER))
         setContentView(root)
         flashRoot = root
+        root.addView(uprightHint, FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER))
         applyTally()
     }
 
@@ -431,6 +435,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         lifecycleScope.launch {
             try {
                 streamer = createStreamer()
+                followRotation(force = true)
             } catch (e: Exception) {
                 showCard("The camera didn't start", e.message ?: "Close other camera apps and try again.", "Try again" to { onPermissions() })
                 return@launch
@@ -1029,7 +1034,70 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         preview.scaleX = if (undoSelfie) -1f else 1f
     }
 
+    // ---------- Which way up ----------
+
+    /**
+     * The app turns between the two landscape ways round as the phone turns.
+     * The stream has to turn with it, or the hub gets the picture upside down.
+     * A half turn keeps the same size, so the stream carries on with no
+     * restart. (A 180° turn sends no configuration change, so this listens
+     * to the display itself.)
+     */
+    private val displayListener = object : android.hardware.display.DisplayManager.DisplayListener {
+        override fun onDisplayAdded(displayId: Int) {}
+        override fun onDisplayRemoved(displayId: Int) {}
+        override fun onDisplayChanged(displayId: Int) = followRotation()
+    }
+    private var lastRotation = -1
+
+    @Suppress("DEPRECATION")
+    private fun displayRotation(): Int =
+        if (android.os.Build.VERSION.SDK_INT >= 30) display?.rotation ?: 0
+        else windowManager.defaultDisplay.rotation
+
+    private fun followRotation(force: Boolean = false) {
+        val r = displayRotation()
+        if (r == lastRotation && !force) return
+        lastRotation = r
+        val s = streamer ?: return
+        lifecycleScope.launch {
+            try { s.setTargetRotation(r) } catch (_: Exception) {}
+        }
+    }
+
+    /**
+     * Held upright, the phone's picture would reach the hub on its side, so
+     * the screen asks for the phone to be turned sideways. The hub's picture
+     * is always 16:9 landscape.
+     */
+    private val uprightHint by lazy {
+        TextView(this).apply {
+            text = "Turn the phone sideways. The hub's picture is landscape."
+            setTextColor(Palette.INK); textSize = 15f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setPadding(dp(16f), dp(10f), dp(16f), dp(10f))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Palette.PAPER); cornerRadius = dp(10f).toFloat()
+            }
+            visibility = View.GONE
+        }
+    }
+    private val tilt by lazy {
+        object : android.view.OrientationEventListener(this) {
+            override fun onOrientationChanged(deg: Int) {
+                if (deg == ORIENTATION_UNKNOWN) return
+                // Within 30° of upright or upside-down portrait.
+                val upright = deg < 30 || deg > 330 || deg in 150..210
+                val want = if (upright) View.VISIBLE else View.GONE
+                if (uprightHint.visibility != want) uprightHint.visibility = want
+            }
+        }
+    }
+
     override fun onDestroy() {
+        tilt.disable()
+        (getSystemService(DISPLAY_SERVICE) as android.hardware.display.DisplayManager)
+            .unregisterDisplayListener(displayListener)
         main.removeCallbacks(statusTick)
         finder.stop()
         link.stop()
