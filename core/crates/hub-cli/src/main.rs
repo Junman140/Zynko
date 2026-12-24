@@ -140,10 +140,21 @@ fn main() {
 
     // Control link and announcement.
     let identity = load_identity(&data, &name);
-    let stream = StreamSettings {
+    let mut stream = StreamSettings {
         fps,
         ..Default::default()
     };
+    // `--height 720` and `--bitrate 6000` (kbps) for a lighter phone stream.
+    if let Some(h) = arg("--height").and_then(|s| s.parse::<u32>().ok()) {
+        stream.height = h;
+        stream.width = h * 16 / 9;
+    }
+    if let Some(b) = arg("--bitrate").and_then(|s| s.parse().ok()) {
+        stream.bitrate_kbps = b;
+    }
+    if let Some(c) = arg("--codec") {
+        stream.codec = c;
+    }
     let (link, events) = HubLink::start(LinkConfig {
         port,
         hub_name: name.clone(),
@@ -240,8 +251,8 @@ fn main() {
                         StreamConfig {
                             port: srt_port,
                             passphrase: Some(srt_passphrase),
-                            width: 1920,
-                            height: 1080,
+                            width: stream.width,
+                            height: stream.height,
                             ..Default::default()
                         },
                         {
