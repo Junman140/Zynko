@@ -204,6 +204,17 @@ impl SoundEngine {
         self.shared.state.lock().sinks.push(sink);
     }
 
+    /// Each input's id, in the same order as `reading().channels`.
+    pub fn input_ids(&self) -> Vec<u32> {
+        self.shared
+            .state
+            .lock()
+            .inputs
+            .iter()
+            .map(|i| i.id)
+            .collect()
+    }
+
     /// Meters for every channel (in the order inputs were added) and the mix.
     pub fn reading(&self) -> MixerReading {
         self.shared.state.lock().mixer.reading()

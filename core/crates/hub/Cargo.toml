@@ -1,0 +1,22 @@
+[package]
+name = "zynko-hub"
+description = "The Zynko hub as one library: cameras in, switcher, sound mixer, tally, talkback and outputs, driven by commands and read as one state."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+parking_lot = "0.12"
+serde.workspace = true
+serde_json.workspace = true
+zynko-audio = { path = "../audio" }
+zynko-discovery = { path = "../discovery" }
+zynko-engine = { path = "../engine" }
+zynko-link = { path = "../link" }
+zynko-ndi = { path = "../ndi" }
+zynko-pairing = { path = "../pairing" }
+zynko-stream-in = { path = "../stream-in" }
+
+[features]
+gpu = ["zynko-engine/gpu", "zynko-ndi/gpu"]
