@@ -15,6 +15,8 @@ pub struct HubState {
     /// Phones waiting for the operator to compare codes.
     pub pairing: Vec<PairRequest>,
     pub sound: SoundState,
+    /// Capture cards, webcams and NDI sources that can be added now.
+    pub available: Vec<AvailableSource>,
     /// Plain-words problems to show, newest last (for example a missing
     /// NDI runtime or FFmpeg).
     pub problems: Vec<String>,
@@ -62,6 +64,16 @@ pub struct InputState {
     pub zoom_max: f32,
     /// The operator at this camera is holding Talk.
     pub talking: bool,
+}
+
+/// A source the hub can see but hasn't added.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct AvailableSource {
+    pub kind: InputKind,
+    /// Pass back in `AddSource`: a device number or the full NDI name.
+    pub key: String,
+    pub name: String,
+    pub info: String,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -153,6 +165,15 @@ pub enum HubCommand {
     },
     MasterDb {
         db: f32,
+    },
+    /// Add a capture card, webcam or NDI source from `available`.
+    AddSource {
+        kind: InputKind,
+        key: String,
+    },
+    /// Take a capture card, webcam or NDI source out.
+    RemoveInput {
+        input: u32,
     },
     /// Change any of a sound channel's settings.
     Channel {

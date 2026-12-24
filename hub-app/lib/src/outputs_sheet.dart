@@ -11,7 +11,7 @@ class OutputsSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final phones = snap.inputs.where((i) => i.isPhone).toList();
+    final phones = snap.inputs.where((i) => i.kind != 'test_pattern').toList();
     return Dialog(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),

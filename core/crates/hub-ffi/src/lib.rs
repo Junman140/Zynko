@@ -53,6 +53,9 @@ fn config_from(json: &str) -> HubConfig {
     if let Some(f) = v.get("fps").and_then(|x| x.as_u64()) {
         c.fps = f as u32;
     }
+    if let Some(n) = v.get("program_name").and_then(|x| x.as_str()) {
+        c.program_name = n.to_string();
+    }
     if let Some(t) = v.get("test_pattern").and_then(|x| x.as_bool()) {
         c.test_pattern = t;
     }

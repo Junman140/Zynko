@@ -52,6 +52,18 @@ class InputInfo {
   }
 }
 
+class SourceInfo {
+  SourceInfo(Map<String, dynamic> j)
+      : kind = (j['kind'] as String?) ?? 'ndi',
+        key = (j['key'] as String?) ?? '',
+        name = (j['name'] as String?) ?? '',
+        info = (j['info'] as String?) ?? '';
+  final String kind;
+  final String key;
+  final String name;
+  final String info;
+}
+
 class PairInfo {
   PairInfo(Map<String, dynamic> j)
       : deviceId = j['device_id'] as String,
@@ -117,6 +129,9 @@ class HubSnapshot {
             .map((e) => PairInfo(e as Map<String, dynamic>))
             .toList(),
         problems = ((j['problems'] as List?) ?? []).cast<String>(),
+        available = ((j['available'] as List?) ?? [])
+            .map((e) => SourceInfo(e as Map<String, dynamic>))
+            .toList(),
         live = (j['program'] as Map?)?['live'] as int?,
         next = (j['program'] as Map?)?['next'] as int?,
         black = ((j['program'] as Map?)?['black'] as bool?) ?? false,
@@ -140,6 +155,7 @@ class HubSnapshot {
   final List<InputInfo> inputs;
   final List<PairInfo> pairing;
   final List<String> problems;
+  final List<SourceInfo> available;
   final int? live;
   final int? next;
   final bool black;

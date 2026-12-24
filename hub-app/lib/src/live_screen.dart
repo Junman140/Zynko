@@ -388,6 +388,15 @@ class _CameraTile extends StatelessWidget {
                         style: const TextStyle(color: Z.muted, fontSize: 11.5)),
                   ]),
                 ),
+                if (!info.isPhone && info.kind != 'test_pattern')
+                  IconButton(
+                    tooltip: 'Take this source out',
+                    iconSize: 18,
+                    visualDensity: VisualDensity.compact,
+                    color: Z.muted,
+                    icon: const Icon(Icons.close),
+                    onPressed: () => hub.removeInput(info.id),
+                  ),
                 if (info.isPhone) ...[
                   _SmallButton(
                     label: info.talking ? 'Talking' : 'Talk',

@@ -72,7 +72,8 @@ void main() {
     await _loadFonts();
     t.view.physicalSize = const Size(1600, 900);
     t.view.devicePixelRatio = 1;
-    final engine = HubEngine.start({'name': 'Zynko Hub', 'port': 9790, 'test_pattern': true});
+    final engine = HubEngine.start(
+        {'name': 'Zynko Hub', 'port': 9790, 'test_pattern': true, 'program_name': 'Zynko Test Program'});
     final hub = HubController(engine);
     final key = GlobalKey();
 
@@ -95,6 +96,10 @@ void main() {
         {'id': 2, 'name': 'Wide shot', 'kind': 'phone', 'connected': true, 'next': true, 'fps': 30, 'height': 720, 'talking': true},
         {'id': 3, 'name': 'Choir', 'kind': 'phone', 'connected': false, 'fps': 0, 'height': 540},
         {'id': 99, 'name': 'Test pattern', 'kind': 'test_pattern', 'connected': true, 'fps': 30, 'height': 720},
+      ],
+      'available': [
+        {'kind': 'capture', 'key': '0', 'name': 'USB3 HDMI capture', 'info': 'Plugged into this PC'},
+        {'kind': 'ndi', 'key': 'SLIDES-PC (Slides)', 'name': 'Slides', 'info': 'NDI from SLIDES-PC'},
       ],
       'pairing': [
         {'device_id': 'd9', 'name': 'Samuel’s phone', 'model': 'V2419', 'code': '609180'},

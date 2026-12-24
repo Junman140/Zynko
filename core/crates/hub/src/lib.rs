@@ -6,6 +6,7 @@
 //! few things that need an answer, such as a phone asking to pair.
 
 pub mod channel;
+pub mod sources;
 pub mod state;
 pub mod thumbs;
 
@@ -27,9 +28,11 @@ use zynko_pairing::CameraIdentity;
 use zynko_stream_in::{StreamConfig, StreamInput};
 
 pub use channel::{CHANNEL_PRESETS, ChannelEdit};
+use sources::{ExtraInput, Feed, LookOut};
 pub use state::*;
 pub use thumbs::Thumbnail;
 use thumbs::{ThumbSink, ThumbSlot};
+use zynko_capture::device::WiredCamera;
 pub use zynko_link::{VOICE_FRAME, VOICE_RATE};
 
 /// The input number the built-in test pattern uses.
@@ -67,6 +70,8 @@ pub struct HubConfig {
     /// Add a moving test pattern as an input, so there is something to
     /// cut to with one phone.
     pub test_pattern: bool,
+    /// The NDI name of the main output; also prefixes the camera outputs.
+    pub program_name: String,
 }
 
 impl Default for HubConfig {
@@ -82,6 +87,7 @@ impl Default for HubConfig {
             stream: StreamSettings::default(),
             program_size: (1920, 1080),
             test_pattern: true,
+            program_name: "Zynko Program".into(),
         }
     }
 }
@@ -121,6 +127,9 @@ pub enum HubEvent {
 pub enum StartError {
     /// The NDI runtime isn't installed.
     Ndi(String),
+    /// NDI is there, but the Program output couldn't start, most often
+    /// because another hub on this computer already uses the name.
+    Output(String),
     Link(String),
 }
 
@@ -128,6 +137,10 @@ impl std::fmt::Display for StartError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Ndi(e) => write!(f, "NDI isn't available ({e}). Install NDI Tools."),
+            Self::Output(name) => write!(
+                f,
+                "The Program output \"{name}\" couldn't start. Another Zynko hub may already be running on this computer; close it and try again."
+            ),
             Self::Link(e) => write!(f, "The hub couldn't open its port ({e})."),
         }
     }
@@ -185,8 +198,8 @@ impl Hub {
         ));
         let thumbs: Thumbs = Arc::default();
         engine.add_sink(Box::new(thumb_sink(&thumbs, Picture::Program, config.fps)));
-        let program = ProgramSink::new(ndi.clone(), "Zynko Program", rate)
-            .map_err(|e| StartError::Ndi(format!("{e:?}")))?;
+        let program = ProgramSink::new(ndi.clone(), &config.program_name, rate)
+            .map_err(|_| StartError::Output(config.program_name.clone()))?;
         let sound = Arc::new(SoundEngine::start(Preset::Preaching));
         sound.add_sink(Box::new(program.audio()));
         engine.add_sink(Box::new(program));
@@ -258,15 +271,24 @@ impl Hub {
         }
 
         let cameras: Arc<Mutex<HashMap<u32, Camera>>> = Arc::default();
+        let extras: Arc<Mutex<HashMap<u32, ExtraInput>>> = Arc::default();
         engine.on_tally({
-            let (link, cameras) = (link.clone(), cameras.clone());
+            let (link, cameras, extras) = (link.clone(), cameras.clone(), extras.clone());
             move |t| {
                 for (n, cam) in cameras.lock().iter() {
                     let id = InputId(*n);
                     link.set_tally(&cam.device_id, t.live.contains(&id), t.next.contains(&id));
                 }
+                // NDI cameras get their tally too, for their own lights.
+                for (n, x) in extras.lock().iter() {
+                    if let Feed::Ndi(r) = &x.feed {
+                        let id = InputId(*n);
+                        r.set_tally(t.live.contains(&id), t.next.contains(&id));
+                    }
+                }
             }
         });
+        let lookout = LookOut::start(ndi.clone());
 
         let worker = Worker {
             config,
@@ -288,6 +310,8 @@ impl Hub {
             _advert: advert.ok(),
             stop: stop.clone(),
             thumbs: thumbs.clone(),
+            extras,
+            lookout,
         };
         let worker = std::thread::Builder::new()
             .name("zynko-hub".into())
@@ -371,6 +395,8 @@ struct Worker {
     _advert: Option<Advertiser>,
     stop: Arc<std::sync::atomic::AtomicBool>,
     thumbs: Thumbs,
+    extras: Arc<Mutex<HashMap<u32, ExtraInput>>>,
+    lookout: LookOut,
 }
 
 impl Worker {
@@ -489,7 +515,7 @@ impl Worker {
                     self.config.fps,
                 )),
             );
-            match ProgramSink::new(self.ndi.clone(), &format!("Zynko CAM {camera}"), self.rate) {
+            match ProgramSink::new(self.ndi.clone(), &self.camera_output(camera), self.rate) {
                 Ok(out) => self.engine.add_input_sink(input, Box::new(out)),
                 Err(e) => self.problem(format!(
                     "CAM {camera} couldn't start its NDI output ({e:?})."
@@ -610,6 +636,8 @@ impl Worker {
                 self.master_db = db;
                 self.sound.set_master_db(db);
             }
+            HubCommand::AddSource { kind, key } => self.add_source(kind, key),
+            HubCommand::RemoveInput { input } => self.remove_extra(input),
             HubCommand::Channel { channel, set } => {
                 self.change_channel(channel, |s| channel::apply(s, &set))
             }
@@ -620,6 +648,131 @@ impl Worker {
                     self.problem(format!("There's no channel preset called {name}."));
                 }
             }
+        }
+    }
+
+    /// "Zynko CAM 2"; with a Program called "Church Program", "Church CAM 2".
+    fn camera_output(&self, n: u32) -> String {
+        let base = self
+            .config
+            .program_name
+            .strip_suffix(" Program")
+            .unwrap_or(&self.config.program_name);
+        format!("{base} CAM {n}")
+    }
+
+    fn add_source(&mut self, kind: InputKind, key: String) {
+        if self
+            .extras
+            .lock()
+            .values()
+            .any(|x| x.kind == kind && x.key == key)
+        {
+            return;
+        }
+        let name = self
+            .lookout
+            .found
+            .lock()
+            .iter()
+            .find(|a| a.kind == kind && a.key == key)
+            .map(|a| a.name.clone())
+            .unwrap_or_else(|| sources::ndi_short_name(&key));
+        let n = sources::next_free(&self.extras.lock());
+        let input = InputId(n);
+        let frames: Arc<std::sync::atomic::AtomicU64> = Arc::default();
+        let on_frame = {
+            let (engine, frames) = (self.engine.clone(), frames.clone());
+            move |f: zynko_engine::VideoFrame| {
+                frames.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                engine.push_frame(input, f);
+            }
+        };
+        self.engine.add_input(input);
+        let (feed, sound, height) = match kind {
+            InputKind::Capture => {
+                let Ok(index) = key.parse::<u32>() else {
+                    return self.problem(format!("{name} isn't a capture device."));
+                };
+                match WiredCamera::open(index, on_frame) {
+                    Ok(cam) => {
+                        let h = cam.height;
+                        (Feed::Wired(cam), None, h)
+                    }
+                    Err(e) => {
+                        self.engine.command(Command::RemoveInput(input));
+                        return self.problem(format!(
+                            "{name} couldn't start ({e}). Check that no other app is using it."
+                        ));
+                    }
+                }
+            }
+            InputKind::Ndi => {
+                let snd = self.sound.add_input_buffered(
+                    ChannelSettings::line(&name),
+                    2,
+                    48_000,
+                    NETWORK_BUFFER_MS,
+                );
+                let on_frame = on_frame;
+                match zynko_ndi::Receiver::connect(
+                    self.ndi.clone(),
+                    &key,
+                    &format!("{} input {n}", self.config.name),
+                    move |v| on_frame(v.frame),
+                    zynko_ndi::audio_into(snd.clone()),
+                ) {
+                    Ok(r) => (Feed::Ndi(Arc::new(r)), Some(snd), 0),
+                    Err(e) => {
+                        self.sound.remove_input(snd.id());
+                        self.engine.command(Command::RemoveInput(input));
+                        return self
+                            .problem(format!("{name} couldn't be received over NDI ({e:?})."));
+                    }
+                }
+            }
+            _ => return,
+        };
+        // Its picture on the hub's screens and as its own NDI output.
+        self.engine.add_input_sink(
+            input,
+            Box::new(thumb_sink(&self.thumbs, Picture::Input(n), self.config.fps)),
+        );
+        if self.outputs.insert(n)
+            && let Ok(out) = ProgramSink::new(self.ndi.clone(), &self.camera_output(n), self.rate)
+        {
+            self.engine.add_input_sink(input, Box::new(out));
+        }
+        self.extras.lock().insert(
+            n,
+            ExtraInput {
+                name: name.clone(),
+                kind,
+                key,
+                feed,
+                sound,
+                frames,
+                last_frames: 0,
+                last_at: Instant::now(),
+                fps: 0.0,
+                height,
+            },
+        );
+        let _ = self.events.send(HubEvent::CameraJoined { input: n, name });
+    }
+
+    fn remove_extra(&mut self, input: u32) {
+        let gone = self.extras.lock().remove(&input);
+        if let Some(x) = gone {
+            if let Some(s) = &x.sound {
+                self.sound.remove_input(s.id());
+            }
+            drop(x.feed);
+            self.engine.command(Command::RemoveInput(InputId(input)));
+            let _ = self.events.send(HubEvent::CameraLeft {
+                input,
+                name: x.name,
+            });
         }
     }
 
@@ -659,6 +812,13 @@ impl Worker {
                 self.link.set_stream(&c.device_id, next.clone());
                 changed.push((*n, next.height, next.bitrate_kbps));
             }
+        }
+        for x in self.extras.lock().values_mut() {
+            let secs = x.last_at.elapsed().as_secs_f32().max(0.1);
+            let f = x.frames.load(std::sync::atomic::Ordering::Relaxed);
+            x.fps = f.saturating_sub(x.last_frames) as f32 / secs;
+            x.last_frames = f;
+            x.last_at = Instant::now();
         }
         for (input, height, bitrate_kbps) in changed {
             let _ = self.events.send(HubEvent::StreamChanged {
@@ -701,6 +861,24 @@ impl Worker {
                 }
             })
             .collect();
+        for (n, x) in self.extras.lock().iter() {
+            let id = InputId(*n);
+            inputs.push(InputState {
+                id: *n,
+                name: x.name.clone(),
+                kind: x.kind,
+                connected: x.fps > 0.5,
+                live: tally.live.contains(&id),
+                next: tally.next.contains(&id),
+                fps: x.fps,
+                height: x.height,
+                sound_percent: 0.0,
+                zoom: 1.0,
+                zoom_min: 1.0,
+                zoom_max: 1.0,
+                ..Default::default()
+            });
+        }
         if self.config.test_pattern {
             let id = InputId(TEST_PATTERN);
             inputs.push(InputState {
@@ -732,7 +910,14 @@ impl Worker {
                     input: cams
                         .iter()
                         .find(|(_, c)| c.sound.id() == *id)
-                        .map(|(n, _)| *n),
+                        .map(|(n, _)| *n)
+                        .or_else(|| {
+                            self.extras
+                                .lock()
+                                .iter()
+                                .find(|(_, x)| x.sound.as_ref().is_some_and(|s| s.id() == *id))
+                                .map(|(n, _)| *n)
+                        }),
                     fader_db: s.as_ref().map(|s| s.fader_db).unwrap_or(0.0),
                     mute: s.as_ref().is_some_and(|s| s.mute),
                     gain_db: s.as_ref().map(|s| s.gain_db).unwrap_or(0.0),
@@ -755,6 +940,20 @@ impl Worker {
         let mut st = self.state.lock();
         st.inputs = inputs;
         st.pairing = self.pending.clone();
+        let added: Vec<(InputKind, String)> = self
+            .extras
+            .lock()
+            .values()
+            .map(|x| (x.kind, x.key.clone()))
+            .collect();
+        st.available = self
+            .lookout
+            .found
+            .lock()
+            .iter()
+            .filter(|a| !added.contains(&(a.kind, a.key.clone())))
+            .cloned()
+            .collect();
         st.program = ProgramState {
             live: tally.live.first().map(|i| i.0),
             next: tally.next.first().map(|i| i.0),

@@ -10,6 +10,7 @@ publish.workspace = true
 parking_lot = "0.12"
 serde.workspace = true
 serde_json.workspace = true
+zynko-capture = { path = "../capture", features = ["devices"] }
 zynko-audio = { path = "../audio" }
 zynko-discovery = { path = "../discovery" }
 zynko-engine = { path = "../engine" }
