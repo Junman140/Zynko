@@ -6,6 +6,7 @@
 //! few things that need an answer, such as a phone asking to pair.
 
 pub mod state;
+pub mod thumbs;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -25,10 +26,30 @@ use zynko_pairing::CameraIdentity;
 use zynko_stream_in::{StreamConfig, StreamInput};
 
 pub use state::*;
+pub use thumbs::Thumbnail;
+use thumbs::{ThumbSink, ThumbSlot};
 pub use zynko_link::{VOICE_FRAME, VOICE_RATE};
 
 /// The input number the built-in test pattern uses.
 pub const TEST_PATTERN: u32 = 99;
+
+/// Size of the pictures the screens draw for Program and each input.
+pub const THUMB_SIZE: (u32, u32) = (384, 216);
+
+/// Which picture a screen wants.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Picture {
+    Program,
+    Input(u32),
+}
+
+type Thumbs = Arc<Mutex<HashMap<Picture, ThumbSlot>>>;
+
+fn thumb_sink(thumbs: &Thumbs, which: Picture, fps: u32) -> ThumbSink {
+    let slot = thumbs.lock().entry(which).or_default().clone();
+    // About 10 pictures a second is plenty for a monitor tile.
+    ThumbSink::new(slot, THUMB_SIZE.0, THUMB_SIZE.1, (fps / 10).max(1) as u64)
+}
 
 #[derive(Clone, Debug)]
 pub struct HubConfig {
@@ -136,6 +157,7 @@ pub struct Hub {
     stop: Arc<std::sync::atomic::AtomicBool>,
     worker: Option<JoinHandle<()>>,
     voice_seq: std::sync::atomic::AtomicU64,
+    thumbs: Thumbs,
 }
 
 impl Hub {
@@ -159,6 +181,8 @@ impl Hub {
                 multiview: None,
             })),
         ));
+        let thumbs: Thumbs = Arc::default();
+        engine.add_sink(Box::new(thumb_sink(&thumbs, Picture::Program, config.fps)));
         let program = ProgramSink::new(ndi.clone(), "Zynko Program", rate)
             .map_err(|e| StartError::Ndi(format!("{e:?}")))?;
         let sound = Arc::new(SoundEngine::start(Preset::Preaching));
@@ -169,6 +193,14 @@ impl Hub {
         if config.test_pattern {
             let bars = InputId(TEST_PATTERN);
             engine.add_input(bars);
+            engine.add_input_sink(
+                bars,
+                Box::new(thumb_sink(
+                    &thumbs,
+                    Picture::Input(TEST_PATTERN),
+                    config.fps,
+                )),
+            );
             let (eng, halt, fps) = (engine.clone(), stop.clone(), config.fps.max(1));
             std::thread::spawn(move || {
                 let frames: Vec<_> = (0..8u64)
@@ -253,6 +285,7 @@ impl Hub {
             black: false,
             _advert: advert.ok(),
             stop: stop.clone(),
+            thumbs: thumbs.clone(),
         };
         let worker = std::thread::Builder::new()
             .name("zynko-hub".into())
@@ -267,6 +300,7 @@ impl Hub {
                 stop,
                 worker: Some(worker),
                 voice_seq: Default::default(),
+                thumbs: thumbs.clone(),
             },
             events_rx,
         ))
@@ -279,6 +313,14 @@ impl Hub {
     /// Everything the screens show, as it stands now.
     pub fn state(&self) -> HubState {
         self.state.lock().clone()
+    }
+
+    /// The newest small picture of Program or an input, for a screen.
+    pub fn thumbnail(&self, which: Picture) -> Option<Thumbnail> {
+        self.thumbs
+            .lock()
+            .get(&which)
+            .and_then(|s| s.lock().clone())
     }
 
     /// Send the hub operator's voice (16 kHz mono) to every camera.
@@ -326,6 +368,7 @@ struct Worker {
     black: bool,
     _advert: Option<Advertiser>,
     stop: Arc<std::sync::atomic::AtomicBool>,
+    thumbs: Thumbs,
 }
 
 impl Worker {
@@ -436,6 +479,14 @@ impl Worker {
         // Each camera's NDI output is made once and kept across reconnects,
         // so vMix or OBS never loses the source.
         if self.outputs.insert(camera) {
+            self.engine.add_input_sink(
+                input,
+                Box::new(thumb_sink(
+                    &self.thumbs,
+                    Picture::Input(camera),
+                    self.config.fps,
+                )),
+            );
             match ProgramSink::new(self.ndi.clone(), &format!("Zynko CAM {camera}"), self.rate) {
                 Ok(out) => self.engine.add_input_sink(input, Box::new(out)),
                 Err(e) => self.problem(format!(

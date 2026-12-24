@@ -4242,6 +4242,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "zynko-hub-ffi"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "zynko-hub",
+ "zynko-link",
+]
+
+[[package]]
 name = "zynko-link"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,17 @@
+[package]
+name = "zynko-hub-ffi"
+description = "C interface to the Zynko hub, for the hub app's screens (dart:ffi)."
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+serde_json = "1"
+zynko-hub = { path = "../hub" }
+zynko-link = { path = "../link" }
+
+[features]
+gpu = ["zynko-hub/gpu"]
