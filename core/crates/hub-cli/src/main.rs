@@ -180,6 +180,36 @@ fn start_speaker() -> std::io::Result<(Child, ChildStdin)> {
     Ok((child, stdin))
 }
 
+/// This computer's own IPv4 addresses, read from the routing table's view
+/// of each network the hub can reach.
+fn local_addresses() -> Vec<String> {
+    let mut out = Vec::new();
+    // Linux and macOS: `hostname -I`/`ifconfig` differ, so ask the OS.
+    if let Ok(o) = Proc::new(if cfg!(windows) {
+        "ipconfig"
+    } else {
+        "hostname"
+    })
+    .args(if cfg!(windows) { vec![] } else { vec!["-I"] })
+    .output()
+    {
+        let text = String::from_utf8_lossy(&o.stdout);
+        for word in text.split_whitespace() {
+            let w = word.trim_end_matches(|c: char| !c.is_ascii_digit());
+            if let Ok(ip) = w.parse::<std::net::Ipv4Addr>()
+                && !ip.is_loopback()
+                && !ip.is_unspecified()
+                && ip.octets()[3] != 255
+                && !ip.to_string().starts_with("255.")
+                && !out.contains(&ip.to_string())
+            {
+                out.push(ip.to_string());
+            }
+        }
+    }
+    out
+}
+
 fn level_db(samples: &[i16]) -> f32 {
     let peak = samples.iter().map(|s| s.unsigned_abs()).max().unwrap_or(0) as f32;
     20.0 * (peak.max(1.0) / 32768.0).log10()
@@ -290,7 +320,13 @@ fn main() {
         stream.bitrate_kbps,
         stream.codec
     );
-    println!("Open Zynko Camera on the phone, on the same Wi-Fi.");
+    println!(
+        "Open Zynko Camera on the phone, on the same Wi-Fi or on a USB cable with USB tethering on."
+    );
+    println!("If the phone doesn't find the hub, type one of these addresses on it:");
+    for ip in local_addresses() {
+        println!("  {ip}");
+    }
 
     // camera number -> phone; the tally goes to the phone that is live.
     let cameras: Arc<Mutex<HashMap<u32, Camera>>> = Arc::default();

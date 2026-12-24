@@ -78,12 +78,29 @@ impl Advertiser {
         announcement: &HubAnnouncement,
         port: u16,
     ) -> Result<Self, DiscoveryError> {
-        Self::register(
+        // Announce on every network the hub is on (Wi-Fi, Ethernet and a
+        // phone's USB cable), not just the one with internet.
+        let instance = announcement.identity.id.as_str();
+        let daemon =
+            ServiceDaemon::new().map_err(|error| DiscoveryError::Daemon(error.to_string()))?;
+        let service = ServiceInfo::new(
             ZYNKO_HUB_SERVICE,
-            &announcement.identity.id,
+            instance,
+            format!("{instance}.local.").as_str(),
+            "",
             port,
-            announcement.to_txt(),
+            announcement
+                .to_txt()
+                .into_iter()
+                .collect::<HashMap<String, String>>(),
         )
+        .map_err(|error| DiscoveryError::Service(error.to_string()))?
+        .enable_addr_auto();
+        let fullname = service.get_fullname().to_string();
+        daemon
+            .register(service)
+            .map_err(|error| DiscoveryError::Service(error.to_string()))?;
+        Ok(Self { daemon, fullname })
     }
 
     fn register(
