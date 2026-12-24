@@ -1,0 +1,10 @@
+[package]
+name = "zynko-stream-in"
+description = "Hardware-encoded camera streams into the Zynko hub: H.264/HEVC and AAC over SRT, from the Zynko phone app or any SRT encoder."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+zynko-engine = { path = "../engine" }

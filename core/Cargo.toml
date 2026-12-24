@@ -13,6 +13,7 @@
 		"crates/ndi",
 		"crates/audio",
 		"crates/capture",
+		"crates/stream-in",
 	]
 resolver = "2"
 

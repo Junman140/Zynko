@@ -4273,6 +4273,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "zynko-stream-in"
+version = "0.1.0"
+dependencies = [
+ "zynko-engine",
+]
+
+[[package]]
 name = "zynko-tools"
 version = "0.1.0"
 dependencies = [
