@@ -933,6 +933,13 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         row("Lens, focus, exposure, white balance", "Open  ›") { closeSettings(); tray.toggle() }
         row("Picture", if (st != null) "${st.height}p · ${st.fps} fps · set by the hub" else "Set by the hub")
         row("Camera", if (useFront) "Front  ·  switch" else "Back  ·  switch") { closeSettings(); flipCamera() }
+        if (useFront) {
+            row("Mirror front preview", if (prefs.mirrorFrontPreview) "On (this screen only)" else "Off  ·  matches the hub") {
+                prefs.mirrorFrontPreview = !prefs.mirrorFrontPreview
+                applyMirror()
+                closeSettings()
+            }
+        }
         row("Hub", prefs.hubName?.let { "$it  ·  forget" } ?: "Not paired") {
             closeSettings()
             link.stop()
@@ -1006,6 +1013,20 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
     private fun flipCamera() {
         useFront = !useFront
         lifecycleScope.launch { streamer?.setCameraId(cameraId()) }
+        applyMirror()
+    }
+
+    /**
+     * The hub and Program always get the true view, so text reads correctly.
+     * Android mirrors a front camera's preview like a selfie, which makes the
+     * phone's screen the opposite of the hub and turns panning around. Undo
+     * that here so the operator sees what the hub sees, unless they've asked
+     * for a mirrored front preview in settings. The stream itself is never
+     * mirrored.
+     */
+    private fun applyMirror() {
+        val undoSelfie = useFront && !prefs.mirrorFrontPreview
+        preview.scaleX = if (undoSelfie) -1f else 1f
     }
 
     override fun onDestroy() {
