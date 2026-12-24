@@ -395,7 +395,7 @@ class _CameraTile extends StatelessWidget {
                     Text(info.name,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                    Text(info.isPhone ? info.health : '${info.kindLabel} · ${info.health}',
+                    Text(info.isPhone || info.kind == 'test_pattern' ? info.health : '${info.kindLabel} · ${info.health}',
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Z.muted, fontSize: 11.5)),
                   ]),
