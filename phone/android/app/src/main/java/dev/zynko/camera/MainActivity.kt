@@ -489,7 +489,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                 if (live && !wasLive) buzz()
             }
             is HubMsg.Zoom -> lifecycleScope.launch {
-                cameraSource()?.settings?.zoom?.setZoomRatio(msg.ratio)
+                try { cameraSource()?.settings?.zoom?.setZoomRatio(msg.ratio) } catch (_: Exception) {}
             }
             is HubMsg.Talk -> hubTalking.visibility = if (msg.on && !muted) View.VISIBLE else View.GONE
             is HubMsg.Voice -> talkback.play(msg.samples)
@@ -666,9 +666,12 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
         val plugged = (battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0
         val tempTenths = battery?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE) ?: Int.MIN_VALUE
-        val zoom = cameraSource()?.settings?.zoom
+        // While a new streamer is starting, its camera has no capture
+        // session yet and reading zoom throws, so read it carefully.
+        val zoom = try { cameraSource()?.settings?.zoom } catch (_: Exception) { null }
+        val zoomNow = try { zoom?.getZoomRatio() } catch (_: Exception) { null }
+        val range = try { zoom?.availableRatioRange } catch (_: Exception) { null }
         lifecycleScope.launch {
-            val range = zoom?.availableRatioRange
             val st = welcome?.stream
             link.send(
                 Protocol.status(
@@ -678,7 +681,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
                         temperatureC = if (tempTenths != Int.MIN_VALUE) tempTenths / 10f else null,
                         zoomMin = range?.lower ?: 1f,
                         zoomMax = range?.upper ?: 1f,
-                        zoom = zoom?.getZoomRatio() ?: 1f,
+                        zoom = zoomNow ?: 1f,
                         streaming = streamer?.isStreamingFlow?.value == true,
                         width = st?.width ?: 0,
                         height = st?.height ?: 0,

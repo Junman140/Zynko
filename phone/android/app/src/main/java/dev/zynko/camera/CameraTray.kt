@@ -155,6 +155,16 @@ class CameraTray(
     }
 
     private fun build() {
+        try {
+            buildControls()
+        } catch (_: Exception) {
+            // The camera is between sessions (for example a size change).
+            content.removeAllViews()
+            content.addView(title("The camera is starting…"))
+        }
+    }
+
+    private fun buildControls() {
         content.removeAllViews()
         val src = source()
         val settings = src?.settings
