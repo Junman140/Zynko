@@ -100,7 +100,7 @@ class _LiveScreenState extends State<LiveScreen> {
               ),
               Expanded(
                 child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Expanded(child: _SwitcherArea(hub: hub)),
+                  Expanded(child: _SwitcherArea(hub: hub, onAdd: _openPairing)),
                   Container(width: 1, color: Z.line),
                   SizedBox(width: 380, child: SoundPanel(hub: hub)),
                 ]),
@@ -158,7 +158,9 @@ class _TopBar extends StatelessWidget {
         ),
         const SizedBox(width: 14),
         Text(
-            '${snap.inputs.length} inputs · $phones ${phones == 1 ? 'phone' : 'phones'} · each also sent as its own NDI source',
+            '${snap.inputs.length} ${snap.inputs.length == 1 ? 'input' : 'inputs'} · '
+            '${phones == 0 ? 'no phones yet' : '$phones ${phones == 1 ? 'phone' : 'phones'}'} · '
+            'each also sent as its own NDI source',
             style: const TextStyle(color: Z.muted, fontSize: 12.5)),
         const Spacer(),
         if (snap.pairing.isNotEmpty)
@@ -178,8 +180,9 @@ class _TopBar extends StatelessWidget {
 }
 
 class _SwitcherArea extends StatelessWidget {
-  const _SwitcherArea({required this.hub});
+  const _SwitcherArea({required this.hub, required this.onAdd});
   final HubController hub;
+  final VoidCallback onAdd;
 
   @override
   Widget build(BuildContext context) {
@@ -196,7 +199,7 @@ class _SwitcherArea extends StatelessWidget {
               input: s.next,
               label: 'PREVIEW · NEXT',
               title: next == null ? 'Nothing on Preview' : '${_num(s, next)} · ${next.name}',
-              color: Z.next,
+              color: next == null ? Z.idle : Z.next,
             ),
           ),
           const SizedBox(width: 14),
@@ -246,6 +249,7 @@ class _SwitcherArea extends StatelessWidget {
                     children: [
                       for (var i = 0; i < s.inputs.length; i++)
                         _CameraTile(hub: hub, info: s.inputs[i], key: ValueKey(s.inputs[i].id), number: i + 1),
+                      _AddTile(onTap: onAdd),
                     ],
                   );
                 }),
@@ -403,6 +407,30 @@ class _CameraTile extends StatelessWidget {
             ),
           ]),
         ),
+      ),
+    );
+  }
+}
+
+class _AddTile extends StatelessWidget {
+  const _AddTile({required this.onTap});
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10), border: Border.all(color: Z.lineStrong)),
+        alignment: Alignment.center,
+        child: const Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.add, size: 28, color: Z.muted),
+          SizedBox(height: 8),
+          Text('Add a camera', style: TextStyle(fontWeight: FontWeight.w700)),
+          SizedBox(height: 2),
+          Text('Phone, capture card or NDI', style: TextStyle(color: Z.muted, fontSize: 12)),
+        ]),
       ),
     );
   }

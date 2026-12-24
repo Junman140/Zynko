@@ -27,7 +27,6 @@ class HubController extends ChangeNotifier {
   bool pairWaiting = false;
 
   /// For screenshots of a made-up state: stop reading the engine.
-  @visibleForTesting
   bool frozen = false;
 
   void _poll() {

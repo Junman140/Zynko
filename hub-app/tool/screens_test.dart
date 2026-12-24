@@ -53,13 +53,18 @@ Future<void> _shot(WidgetTester t, GlobalKey key, String name) async {
   });
 }
 
+final _nav = GlobalKey<NavigatorState>();
+
 Widget _frame(GlobalKey key, Widget child) => RepaintBoundary(
       key: key,
       child: MaterialApp(
+          navigatorKey: _nav,
           debugShowCheckedModeBanner: false,
           theme: Z.theme().copyWith(textTheme: Z.theme().textTheme.apply(fontFamily: 'Roboto')),
           home: child),
     );
+
+// ignore_for_file: use_build_context_synchronously
 
 void main() {
   testWidgets('hub screens', (t) async {
@@ -109,23 +114,23 @@ void main() {
     await t.pump(const Duration(milliseconds: 200));
     await _shot(t, key, '2-live-service');
 
-    final ctx = key.currentContext!;
+    final ctx = _nav.currentContext!;
     showDialog<void>(context: ctx, builder: (_) => PairSheet(hub: hub));
     await t.pump(const Duration(milliseconds: 400));
     await _shot(t, key, '3-add-camera');
-    Navigator.of(ctx, rootNavigator: true).pop();
+    _nav.currentState!.pop();
     await t.pump(const Duration(milliseconds: 400));
 
     showDialog<void>(context: ctx, builder: (_) => CameraSheet(hub: hub, input: 1));
     await t.pump(const Duration(milliseconds: 400));
     await _shot(t, key, '4-camera');
-    Navigator.of(ctx, rootNavigator: true).pop();
+    _nav.currentState!.pop();
     await t.pump(const Duration(milliseconds: 400));
 
     showDialog<void>(context: ctx, builder: (_) => OutputsSheet(snap: hub.snap));
     await t.pump(const Duration(milliseconds: 400));
     await _shot(t, key, '5-outputs');
-    Navigator.of(ctx, rootNavigator: true).pop();
+    _nav.currentState!.pop();
     await t.pump(const Duration(milliseconds: 400));
 
     await t.pumpWidget(const SizedBox());
