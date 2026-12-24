@@ -100,6 +100,23 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
     private var lastHostFailed = false
     private val talkback = Talkback { seq, samples, count -> link.send(Protocol.voice(seq, samples, count)) }
 
+    private var flashRoot: FrameLayout? = null
+
+    /**
+     * For measuring delay in test builds only: `adb shell am start -n
+     * dev.zynko.camera/.MainActivity --activity-single-top --ez zynko_flash true`
+     * lights the screen white for half a second, which shows up as a jump in
+     * brightness in a front camera's picture on the hub.
+     */
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        if (!BuildConfig.DEBUG || !intent.getBooleanExtra("zynko_flash", false)) return
+        val root = flashRoot ?: return
+        val white = android.view.View(this).apply { setBackgroundColor(android.graphics.Color.WHITE) }
+        root.addView(white, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        main.postDelayed({ root.removeView(white) }, 500)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
@@ -287,6 +304,7 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         overlay.addView(overlayButtons)
         root.addView(overlay, FrameLayout.LayoutParams(dp(440f), WRAP_CONTENT, Gravity.CENTER))
         setContentView(root)
+        flashRoot = root
         applyTally()
     }
 

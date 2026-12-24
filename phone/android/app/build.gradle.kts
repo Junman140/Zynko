@@ -3,6 +3,7 @@ plugins {
 }
 
 android {
+    buildFeatures { buildConfig = true }
     namespace = "dev.zynko.camera"
     compileSdk = 36
     buildToolsVersion = "36.0.0"
