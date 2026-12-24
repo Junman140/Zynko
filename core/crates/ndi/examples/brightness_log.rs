@@ -35,7 +35,7 @@ fn main() {
         ndi,
         &source,
         "Zynko brightness log",
-        |v| {
+        move |v| {
             let ms = SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .unwrap()
