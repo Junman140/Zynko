@@ -275,6 +275,10 @@ class _Talkback extends StatelessWidget {
         const SizedBox(height: 2),
         const Text('Comms with camera operators on their earpieces. Never goes out on Program.',
             style: TextStyle(color: Z.muted, fontSize: 12)),
+        if (s.talkbackProblem != null) ...[
+          const SizedBox(height: 10),
+          Text(s.talkbackProblem!, style: const TextStyle(color: Z.warn, fontSize: 12.5, fontWeight: FontWeight.w700)),
+        ],
         const SizedBox(height: 12),
         GestureDetector(
           onTapDown: (_) => hub.talkAll(true),

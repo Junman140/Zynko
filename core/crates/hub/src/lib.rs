@@ -9,6 +9,7 @@ pub mod channel;
 pub mod soundcards;
 pub mod sources;
 pub mod state;
+pub mod talkback;
 pub mod thumbs;
 pub mod tracking;
 
@@ -200,6 +201,10 @@ impl Hub {
         let engine = Arc::new(Engine::start(
             EngineConfig {
                 rate,
+                // A phone changing its picture size restarts its stream for
+                // a second or two: keep showing its last picture meanwhile
+                // instead of going to "no signal".
+                hold: Duration::from_secs(5),
                 ..Default::default()
             },
             Box::new(CpuCompositor::new(CpuCompositorConfig {
@@ -320,6 +325,7 @@ impl Hub {
             outputs: HashSet::new(),
             master_db: 0.0,
             talk_all: false,
+            talkback: talkback::Talkback::new(link.clone()),
             black: false,
             _advert: advert.ok(),
             stop: stop.clone(),
@@ -409,6 +415,7 @@ struct Worker {
     outputs: HashSet<u32>,
     master_db: f32,
     talk_all: bool,
+    talkback: talkback::Talkback,
     black: bool,
     _advert: Option<Advertiser>,
     stop: Arc<std::sync::atomic::AtomicBool>,
@@ -497,10 +504,15 @@ impl Worker {
             }
             LinkEvent::Voice { device_id, samples } => {
                 if let Some(n) = self.input_of(&device_id) {
-                    let _ = self.events.send(HubEvent::Voice { input: n, samples });
+                    let _ = self.events.send(HubEvent::Voice {
+                        input: n,
+                        samples: samples.clone(),
+                    });
+                    self.talkback.heard(&device_id, samples);
                 }
             }
             LinkEvent::Disconnected { device_id } => {
+                self.talkback.forget(&device_id);
                 let left = {
                     let mut cams = self.cameras.lock();
                     let n = cams
@@ -647,11 +659,12 @@ impl Worker {
             }
             HubCommand::TalkAll { on } => {
                 self.talk_all = on;
-                self.link.set_talk_all(on);
+                self.talkback.set_all(on);
             }
             HubCommand::Talk { input, on } => {
-                if let Some(c) = self.cameras.lock().get(&input) {
-                    self.link.set_talk(&c.device_id, on);
+                let dev = self.cameras.lock().get(&input).map(|c| c.device_id.clone());
+                if let Some(d) = dev {
+                    self.talkback.set_one(&d, on);
                 }
             }
             HubCommand::Fader { channel, db } => self.change_channel(channel, |s| s.fader_db = db),
@@ -852,6 +865,7 @@ impl Worker {
     /// Once a second: what each camera really delivers, and ask phones that
     /// can't keep up for a smaller picture.
     fn measure(&mut self) {
+        let live = self.engine.tally().live;
         let mut changed = Vec::new();
         for (n, c) in self.cameras.lock().iter_mut() {
             let secs = c.last_at.elapsed().as_secs_f32().max(0.1);
@@ -863,7 +877,8 @@ impl Worker {
             c.last_frames = st.video_frames;
             c.last_samples = st.audio_samples;
             c.last_at = Instant::now();
-            if let Some(next) = c.adapter.observe(c.fps) {
+            let on_air = live.contains(&InputId(*n));
+            if let Some(next) = c.adapter.observe(c.fps, on_air) {
                 c.height = next.height;
                 c.stream.set_size(next.width, next.height);
                 self.link.set_stream(&c.device_id, next.clone());
@@ -1045,6 +1060,7 @@ impl Worker {
             compression_db: reading.compression_db,
             channels,
             talk_all: self.talk_all,
+            talkback_problem: self.talkback.problem(),
         };
     }
 }

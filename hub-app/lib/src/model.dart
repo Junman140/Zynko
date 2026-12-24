@@ -207,6 +207,7 @@ class HubSnapshot {
         masterPeakDb = (((j['sound'] as Map?)?['master_peak_db'] as num?) ?? -120).toDouble(),
         masterRmsDb = (((j['sound'] as Map?)?['master_rms_db'] as num?) ?? -120).toDouble(),
         talkAll = ((j['sound'] as Map?)?['talk_all'] as bool?) ?? false,
+        talkbackProblem = (j['sound'] as Map?)?['talkback_problem'] as String?,
         channels = (((j['sound'] as Map?)?['channels'] as List?) ?? [])
             .map((e) => ChannelInfo(e as Map<String, dynamic>))
             .toList();
@@ -234,6 +235,9 @@ class HubSnapshot {
   final double masterPeakDb;
   final double masterRmsDb;
   final bool talkAll;
+
+  /// Why talkback can't use this computer's microphone or speakers.
+  final String? talkbackProblem;
   final List<ChannelInfo> channels;
 
   InputInfo? input(int? id) {

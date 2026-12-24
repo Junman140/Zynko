@@ -103,6 +103,9 @@ pub struct SoundState {
     pub channels: Vec<ChannelState>,
     /// The hub operator is talking to all cameras.
     pub talk_all: bool,
+    /// Why talkback can't use this computer's microphone or speakers.
+    #[serde(default)]
+    pub talkback_problem: Option<String>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]

@@ -118,6 +118,20 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
             startStreaming()
             return
         }
+        // Test builds only: the back camera's light, on or off, to light the
+        // room for picture checks and to time the delay with the back camera.
+        if (intent.hasExtra("zynko_torch")) {
+            val on = intent.getBooleanExtra("zynko_torch", false)
+            lifecycleScope.launch {
+                try {
+                    cameraSource()?.settings?.flash?.setIsEnable(on)
+                    android.util.Log.i("ZynkoFlash", "torch $on ${System.currentTimeMillis()}")
+                } catch (e: Exception) {
+                    android.util.Log.w("ZynkoFlash", "torch failed: $e")
+                }
+            }
+            return
+        }
         if (!intent.getBooleanExtra("zynko_flash", false)) return
         val root = flashRoot ?: return
         val white = android.view.View(this).apply { setBackgroundColor(android.graphics.Color.WHITE) }
@@ -613,10 +627,21 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
             is HubMsg.Voice -> talkback.play(msg.samples)
             is HubMsg.KeyFrame -> {} // The encoder sends one every second anyway.
             is HubMsg.Stream -> welcome?.let {
-                // The hub found a size this phone keeps up with: restart
-                // the picture with it.
+                val old = it.stream
                 welcome = it.copy(stream = msg.stream)
-                startStreaming()
+                val n = msg.stream
+                val sameShape = old.width == n.width && old.height == n.height &&
+                    old.fps == n.fps && old.codec == n.codec
+                val enc = streamer?.videoEncoder
+                if (sameShape && enc != null) {
+                    // Only the bitrate changed: the encoder takes it live,
+                    // with no restart and no gap in the picture.
+                    try { enc.bitrate = n.bitrateKbps * 1000 } catch (_: Exception) {}
+                } else {
+                    // A new size or frame rate needs a fresh stream; the hub
+                    // keeps showing the last picture until the new one comes.
+                    startStreaming()
+                }
             }
             else -> {}
         }

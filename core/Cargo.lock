@@ -4215,6 +4215,7 @@ dependencies = [
 name = "zynko-hub"
 version = "0.1.0"
 dependencies = [
+ "cpal",
  "parking_lot",
  "serde",
  "serde_json",

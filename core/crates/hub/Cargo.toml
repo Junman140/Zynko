@@ -24,6 +24,8 @@ zynko-tracking = { path = "../tracking", features = ["onnx"] }
 # nothing extra to build; Linux would need ALSA's headers, so it waits.
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 zynko-audio = { path = "../audio", features = ["soundcard"] }
+# Talkback's own microphone and speaker (the mixer never hears them).
+cpal = "0.18"
 
 [features]
 gpu = ["zynko-engine/gpu", "zynko-ndi/gpu"]
