@@ -4212,6 +4212,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "zynko-link"
+version = "0.1.0"
+dependencies = [
+ "rand 0.8.8",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "zynko-client",
+ "zynko-pairing",
+]
+
+[[package]]
 name = "zynko-ndi"
 version = "0.1.0"
 dependencies = [

@@ -14,6 +14,7 @@
 		"crates/audio",
 		"crates/capture",
 		"crates/stream-in",
+		"crates/link",
 	]
 resolver = "2"
 
