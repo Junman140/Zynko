@@ -484,6 +484,12 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
             is HubMsg.Talk -> hubTalking.visibility = if (msg.on && !muted) View.VISIBLE else View.GONE
             is HubMsg.Voice -> talkback.play(msg.samples)
             is HubMsg.KeyFrame -> {} // The encoder sends one every second anyway.
+            is HubMsg.Stream -> welcome?.let {
+                // The hub found a size this phone keeps up with: restart
+                // the picture with it.
+                welcome = it.copy(stream = msg.stream)
+                startStreaming()
+            }
             else -> {}
         }
     }

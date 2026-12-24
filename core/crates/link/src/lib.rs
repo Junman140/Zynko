@@ -8,6 +8,7 @@
 //! link the hub sends tally, zoom and talkback state and the phone sends
 //! its status; the picture itself goes over SRT (`zynko-stream-in`).
 
+pub mod adapt;
 pub mod messages;
 pub mod store;
 
@@ -25,6 +26,7 @@ use rand::RngCore;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use zynko_pairing::CameraIdentity;
 
+pub use adapt::StreamAdapter;
 pub use messages::{
     HubMsg, LINK_VERSION, PhoneMsg, PhoneStatus, StreamSettings, VOICE_FRAME, VOICE_RATE,
     decode_voice, encode_voice, pairing_code,
@@ -254,6 +256,11 @@ impl HubLink {
                 pcm: pcm.clone(),
             });
         }
+    }
+
+    /// Asks a phone to send its picture with new settings.
+    pub fn set_stream(&self, device_id: &str, stream: StreamSettings) -> bool {
+        self.send(device_id, HubMsg::Stream { stream })
     }
 
     pub fn request_key_frame(&self, device_id: &str) -> bool {

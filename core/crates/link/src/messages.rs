@@ -120,6 +120,11 @@ pub enum HubMsg {
     },
     /// Send a key frame now (a receiver just started).
     KeyFrame,
+    /// Change the picture's size, rate or bitrate (the hub found the phone
+    /// couldn't keep up, or can do more).
+    Stream {
+        stream: StreamSettings,
+    },
     Ping {
         n: u64,
     },
@@ -204,5 +209,23 @@ mod tests {
         assert_eq!(decode_voice("not base64!"), None);
         // Same vector as the phone app's ProtocolTest.
         assert_eq!(encode_voice(&[1, -2, 300]), "AQD+/ywB");
+    }
+
+    #[test]
+    fn stream_change_has_the_shape_the_phone_reads() {
+        let m = HubMsg::Stream {
+            stream: StreamSettings {
+                width: 960,
+                height: 540,
+                fps: 30,
+                bitrate_kbps: 4000,
+                codec: "h264".into(),
+                key_frame_s: 1,
+            },
+        };
+        assert_eq!(
+            serde_json::to_string(&m).unwrap(),
+            r#"{"t":"stream","stream":{"width":960,"height":540,"fps":30,"bitrate_kbps":4000,"codec":"h264","key_frame_s":1}}"#
+        );
     }
 }

@@ -32,7 +32,9 @@ use zynko_audio::{ChannelSettings, NETWORK_BUFFER_MS, Preset, SoundEngine, Sound
 use zynko_discovery::{Advertiser, DeviceIdentity, HubAnnouncement};
 use zynko_engine::compositor::CpuCompositorConfig;
 use zynko_engine::{Command, CpuCompositor, Engine, EngineConfig, FrameRate, InputId, testsrc};
-use zynko_link::{HubLink, LinkConfig, LinkEvent, StreamSettings, VOICE_FRAME, VOICE_RATE};
+use zynko_link::{
+    HubLink, LinkConfig, LinkEvent, StreamAdapter, StreamSettings, VOICE_FRAME, VOICE_RATE,
+};
 use zynko_ndi::{Ndi, ProgramSink};
 use zynko_pairing::CameraIdentity;
 use zynko_stream_in::{StreamConfig, StreamInput};
@@ -71,6 +73,8 @@ struct Camera {
     stream: StreamInput,
     last_samples: std::cell::Cell<u64>,
     last_frames: std::cell::Cell<u64>,
+    /// Steps the phone's picture size to what it can keep up with.
+    adapter: std::cell::RefCell<StreamAdapter>,
     sound: SoundInput,
 }
 
@@ -436,6 +440,7 @@ fn main() {
                                     stream: s,
                                     last_samples: Default::default(),
                                     last_frames: Default::default(),
+                                    adapter: std::cell::RefCell::new(StreamAdapter::new(&stream)),
                                     sound: snd,
                                 },
                             );
@@ -578,6 +583,13 @@ fn main() {
                     (st.audio_samples - c.last_samples.get()) as f32 / (5.0 * 48_000.0) * 100.0;
                 c.last_frames.set(st.video_frames);
                 c.last_samples.set(st.audio_samples);
+                if let Some(next) = c.adapter.borrow_mut().observe(fps) {
+                    println!(
+                        "       CAM {n} delivers {fps:.0} of {} fps: asking it for {}p at {} kbps",
+                        next.fps, next.height, next.bitrate_kbps
+                    );
+                    link.set_stream(&c.device_id, next);
+                }
                 println!(
                     "{:>4.0} s  CAM {n} {}: {fps:.1} fps, sound {snd:.0}% of real time, {} frames in, sound buffer {:.0} ms, gaps {}, {}",
                     start.elapsed().as_secs_f32(),

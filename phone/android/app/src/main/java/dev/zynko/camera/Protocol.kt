@@ -122,6 +122,8 @@ sealed class HubMsg {
     data class Talk(val on: Boolean) : HubMsg()
     class Voice(val seq: Long, val samples: ShortArray) : HubMsg()
     data object KeyFrame : HubMsg()
+    /** The hub wants the picture at another size, rate or bitrate. */
+    data class Stream(val stream: StreamSettings) : HubMsg()
     data class Ping(val n: Long) : HubMsg()
     data class Pong(val n: Long) : HubMsg()
 
@@ -144,6 +146,7 @@ sealed class HubMsg {
                 "talk" -> Talk(j.getBoolean("on"))
                 "voice" -> Protocol.decodeVoice(j.getString("pcm"))?.let { Voice(j.optLong("seq"), it) }
                 "key_frame" -> KeyFrame
+                "stream" -> Stream(StreamSettings.from(j.getJSONObject("stream")))
                 "ping" -> Ping(j.getLong("n"))
                 "pong" -> Pong(j.getLong("n"))
                 else -> null

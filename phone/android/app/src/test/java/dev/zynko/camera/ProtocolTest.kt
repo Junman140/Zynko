@@ -33,4 +33,13 @@ class ProtocolTest {
         assertEquals(4L, v.seq)
         org.junit.Assert.assertArrayEquals(s, v.samples)
     }
+
+    @Test
+    fun parsesAStreamChange() {
+        val m = HubMsg.parse(
+            """{"t":"stream","stream":{"width":960,"height":540,"fps":30,"bitrate_kbps":4000,"codec":"h264","key_frame_s":1}}"""
+        ) as HubMsg.Stream
+        assertEquals(540, m.stream.height)
+        assertEquals(4000, m.stream.bitrateKbps)
+    }
 }
