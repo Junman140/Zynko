@@ -18,6 +18,7 @@ zynko-link = { path = "../link" }
 zynko-ndi = { path = "../ndi" }
 zynko-pairing = { path = "../pairing" }
 zynko-stream-in = { path = "../stream-in" }
+zynko-tracking = { path = "../tracking", features = ["onnx"] }
 
 [features]
 gpu = ["zynko-engine/gpu", "zynko-ndi/gpu"]

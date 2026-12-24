@@ -4226,6 +4226,7 @@ dependencies = [
  "zynko-ndi",
  "zynko-pairing",
  "zynko-stream-in",
+ "zynko-tracking",
 ]
 
 [[package]]

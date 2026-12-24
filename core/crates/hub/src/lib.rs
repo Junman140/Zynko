@@ -9,6 +9,7 @@ pub mod channel;
 pub mod sources;
 pub mod state;
 pub mod thumbs;
+pub mod tracking;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -290,6 +291,8 @@ impl Hub {
         });
         let lookout = LookOut::start(ndi.clone());
 
+        let config_dir = config.data_dir.clone();
+        let config_program = config.program_size;
         let worker = Worker {
             config,
             rate,
@@ -312,6 +315,7 @@ impl Hub {
             thumbs: thumbs.clone(),
             extras,
             lookout,
+            tracking: tracking::Tracking::new(tracking::find_model(&config_dir), config_program),
         };
         let worker = std::thread::Builder::new()
             .name("zynko-hub".into())
@@ -397,6 +401,7 @@ struct Worker {
     thumbs: Thumbs,
     extras: Arc<Mutex<HashMap<u32, ExtraInput>>>,
     lookout: LookOut,
+    tracking: tracking::Tracking,
 }
 
 impl Worker {
@@ -636,6 +641,16 @@ impl Worker {
                 self.master_db = db;
                 self.sound.set_master_db(db);
             }
+            HubCommand::Track { input, set } => {
+                if let Some(p) = self.tracking.set(&self.engine, input, set) {
+                    self.problem(p);
+                }
+            }
+            HubCommand::NamePerson {
+                input,
+                person,
+                name,
+            } => self.tracking.rename(input, person, name),
             HubCommand::AddSource { kind, key } => self.add_source(kind, key),
             HubCommand::RemoveInput { input } => self.remove_extra(input),
             HubCommand::Channel { channel, set } => {
@@ -768,6 +783,10 @@ impl Worker {
                 self.sound.remove_input(s.id());
             }
             drop(x.feed);
+            // The engine drops the input's outputs with it, so they are
+            // made again if the number is used later.
+            self.outputs.remove(&input);
+            self.tracking.forget(input);
             self.engine.command(Command::RemoveInput(InputId(input)));
             let _ = self.events.send(HubEvent::CameraLeft {
                 input,
@@ -858,6 +877,7 @@ impl Worker {
                     zoom_min: st.map(|s| s.zoom_min).unwrap_or(1.0),
                     zoom_max: st.map(|s| s.zoom_max).unwrap_or(1.0),
                     talking: c.talking,
+                    tracking: self.tracking.state(*n),
                 }
             })
             .collect();
@@ -876,6 +896,7 @@ impl Worker {
                 zoom: 1.0,
                 zoom_min: 1.0,
                 zoom_max: 1.0,
+                tracking: self.tracking.state(*n),
                 ..Default::default()
             });
         }
@@ -894,6 +915,7 @@ impl Worker {
                 zoom: 1.0,
                 zoom_min: 1.0,
                 zoom_max: 1.0,
+                tracking: self.tracking.state(TEST_PATTERN),
                 ..Default::default()
             });
         }
@@ -940,6 +962,7 @@ impl Worker {
         let mut st = self.state.lock();
         st.inputs = inputs;
         st.pairing = self.pending.clone();
+        st.tracking_ready = self.tracking.has_model();
         let added: Vec<(InputKind, String)> = self
             .extras
             .lock()

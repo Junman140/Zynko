@@ -17,6 +17,8 @@ pub struct HubState {
     pub sound: SoundState,
     /// Capture cards, webcams and NDI sources that can be added now.
     pub available: Vec<AvailableSource>,
+    /// The person model for auto tracking was found.
+    pub tracking_ready: bool,
     /// Plain-words problems to show, newest last (for example a missing
     /// NDI runtime or FFmpeg).
     pub problems: Vec<String>,
@@ -64,6 +66,9 @@ pub struct InputState {
     pub zoom_max: f32,
     /// The operator at this camera is holding Talk.
     pub talking: bool,
+    /// Auto tracking on this camera, when it is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tracking: Option<crate::tracking::TrackState>,
 }
 
 /// A source the hub can see but hasn't added.
@@ -174,6 +179,17 @@ pub enum HubCommand {
     /// Take a capture card, webcam or NDI source out.
     RemoveInput {
         input: u32,
+    },
+    /// Turn auto tracking on or off for a camera, or change how it follows.
+    Track {
+        input: u32,
+        set: crate::tracking::TrackSettings,
+    },
+    /// Give a tracked person a name, such as "Pastor".
+    NamePerson {
+        input: u32,
+        person: u64,
+        name: String,
     },
     /// Change any of a sound channel's settings.
     Channel {

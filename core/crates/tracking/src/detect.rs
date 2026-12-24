@@ -78,7 +78,7 @@ pub fn decode_yolox_people(
     nms_iou: f32,
 ) -> Result<Vec<PersonDetection>, String> {
     let row = 5 + num_classes;
-    if num_classes == 0 || output.len() % row != 0 {
+    if num_classes == 0 || !output.len().is_multiple_of(row) {
         return Err("Model output does not match the YOLOX layout".to_string());
     }
     let size = letterbox.input_size as usize;
