@@ -4212,6 +4212,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "zynko-hub-cli"
+version = "0.1.0"
+dependencies = [
+ "parking_lot",
+ "zynko-audio",
+ "zynko-discovery",
+ "zynko-engine",
+ "zynko-link",
+ "zynko-ndi",
+ "zynko-pairing",
+ "zynko-stream-in",
+]
+
+[[package]]
 name = "zynko-link"
 version = "0.1.0"
 dependencies = [

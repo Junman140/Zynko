@@ -15,6 +15,7 @@
 		"crates/capture",
 		"crates/stream-in",
 		"crates/link",
+		"crates/hub-cli",
 	]
 resolver = "2"
 

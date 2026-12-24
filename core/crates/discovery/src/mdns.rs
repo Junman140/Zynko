@@ -10,6 +10,8 @@ use crate::txt::{CameraAnnouncement, HubAnnouncement};
 
 pub const CAMERA_SERVICE: &str = "_bcam._tcp.local.";
 pub const HUB_SERVICE: &str = "_bhub._tcp.local.";
+/// The rebuilt hub's control link (zynko-link), which the new phone app looks for.
+pub const ZYNKO_HUB_SERVICE: &str = "_zynko._tcp.local.";
 
 #[derive(Debug)]
 pub enum DiscoveryError {
@@ -65,6 +67,19 @@ impl Advertiser {
     ) -> Result<Self, DiscoveryError> {
         Self::register(
             HUB_SERVICE,
+            &announcement.identity.id,
+            port,
+            announcement.to_txt(),
+        )
+    }
+
+    /// Announces the rebuilt hub's control link so new phones find it.
+    pub fn advertise_zynko_hub(
+        announcement: &HubAnnouncement,
+        port: u16,
+    ) -> Result<Self, DiscoveryError> {
+        Self::register(
+            ZYNKO_HUB_SERVICE,
             &announcement.identity.id,
             port,
             announcement.to_txt(),
