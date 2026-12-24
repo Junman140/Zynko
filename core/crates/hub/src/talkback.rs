@@ -359,7 +359,7 @@ mod backend {
                     .ok_or("no microphone found")?;
                 let cfg = dev.default_input_config().map_err(|e| e.to_string())?;
                 let ch = cfg.channels() as usize;
-                let step = cfg.sample_rate().0 as f64 / VOICE_RATE as f64;
+                let step = cfg.sample_rate() as f64 / VOICE_RATE as f64;
                 let mut pos = 0.0f64;
                 let mut acc: Vec<i16> = Vec::with_capacity(VOICE_FRAME);
                 let mut on_data = move |data: &[f32]| {
@@ -376,16 +376,18 @@ mod backend {
                     }
                     pos -= frames as f64;
                 };
-                let err = |e| eprintln!("talkback mic: {e}");
-                match cfg.sample_format() {
+                let err = |e: cpal::Error| eprintln!("talkback mic: {e}");
+                let format = cfg.sample_format();
+                let config: cpal::StreamConfig = cfg.into();
+                match format {
                     cpal::SampleFormat::F32 => dev.build_input_stream(
-                        &cfg.into(),
+                        config.clone(),
                         move |d: &[f32], _| on_data(d),
                         err,
                         None,
                     ),
                     cpal::SampleFormat::I16 => dev.build_input_stream(
-                        &cfg.into(),
+                        config.clone(),
                         move |d: &[i16], _| {
                             let f: Vec<f32> = d.iter().map(|x| *x as f32 / 32768.0).collect();
                             on_data(&f)
@@ -413,7 +415,7 @@ mod backend {
                     .ok_or("no speaker found")?;
                 let cfg = dev.default_output_config().map_err(|e| e.to_string())?;
                 let ch = cfg.channels() as usize;
-                let step = VOICE_RATE as f64 / cfg.sample_rate().0 as f64;
+                let step = VOICE_RATE as f64 / cfg.sample_rate() as f64;
                 let mut pos = 0.0f64;
                 let mut last = 0.0f32;
                 let mut fill = move |out: &mut [f32]| {
@@ -427,16 +429,18 @@ mod backend {
                         frame.fill(last);
                     }
                 };
-                let err = |e| eprintln!("talkback speaker: {e}");
-                match cfg.sample_format() {
+                let err = |e: cpal::Error| eprintln!("talkback speaker: {e}");
+                let format = cfg.sample_format();
+                let config: cpal::StreamConfig = cfg.into();
+                match format {
                     cpal::SampleFormat::F32 => dev.build_output_stream(
-                        &cfg.into(),
+                        config.clone(),
                         move |d: &mut [f32], _| fill(d),
                         err,
                         None,
                     ),
                     cpal::SampleFormat::I16 => dev.build_output_stream(
-                        &cfg.into(),
+                        config.clone(),
                         move |d: &mut [i16], _| {
                             let mut f = vec![0.0f32; d.len()];
                             fill(&mut f);
