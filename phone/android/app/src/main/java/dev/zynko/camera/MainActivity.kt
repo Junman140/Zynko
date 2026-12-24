@@ -44,6 +44,9 @@ import io.github.thibaultbee.streampack.core.streamers.single.setConfig
 import io.github.thibaultbee.streampack.ext.srt.configuration.mediadescriptor.SrtMediaDescriptor
 import io.github.thibaultbee.streampack.ui.views.PreviewView
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.launch
 
 /**
@@ -434,6 +437,10 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
 
     // ---------- Streaming ----------
 
+    /** Stream changes run one at a time, so a reconnect can't race a stop. */
+    private val streamLock = Mutex()
+    private var watchJob: Job? = null
+
     private fun startStreaming() {
         val w = welcome ?: return
         val host = hubHost ?: return
@@ -441,22 +448,34 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         streamJob?.cancel()
         streamJob = lifecycleScope.launch {
             try {
-                val st = w.stream
-                val mime = if (st.codec == "hevc") MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
-                s.setConfig(
-                    AudioConfig(startBitrate = 128_000, sampleRate = 48_000),
-                    VideoConfig(
-                        mimeType = mime,
-                        startBitrate = st.bitrateKbps * 1000,
-                        resolution = Size(st.width, st.height),
-                        fps = st.fps,
-                        gopDurationInS = st.keyFrameS.toFloat(),
-                    ),
-                )
-                s.open(SrtMediaDescriptor(host = host, port = w.srtPort, passPhrase = w.srtPassphrase, latency = 120))
-                s.startStream()
+                streamLock.withLock {
+                    // Start clean: close any earlier link to the hub.
+                    try {
+                        if (s.isStreamingFlow.value) s.stopStream()
+                        s.close()
+                    } catch (_: Exception) {}
+                    val st = w.stream
+                    val mime = if (st.codec == "hevc") MediaFormat.MIMETYPE_VIDEO_HEVC else MediaFormat.MIMETYPE_VIDEO_AVC
+                    s.setConfig(
+                        AudioConfig(startBitrate = 128_000, sampleRate = 48_000),
+                        VideoConfig(
+                            mimeType = mime,
+                            startBitrate = st.bitrateKbps * 1000,
+                            resolution = Size(st.width, st.height),
+                            fps = st.fps,
+                            gopDurationInS = st.keyFrameS.toFloat(),
+                        ),
+                    )
+                    s.open(SrtMediaDescriptor(host = host, port = w.srtPort, passPhrase = w.srtPassphrase, latency = 120))
+                    s.startStream()
+                }
                 setDot(Palette.NEXT)
+                val st = w.stream
+                status.text = "${w.hubName} · ${st.height}p${st.fps}"
                 sendStatusSoon()
+                watchStream()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 status.text = "Couldn't send to the hub: ${e.message ?: "unknown error"}"
                 setDot(Palette.WARN)
@@ -465,13 +484,30 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
         }
     }
 
+    /** If the picture stops while the hub is still there, send it again. */
+    private fun watchStream() {
+        val s = streamer ?: return
+        watchJob?.cancel()
+        watchJob = lifecycleScope.launch {
+            s.isStreamingFlow.first { !it }
+            if (welcome != null) {
+                status.text = "Picture stopped, sending again…"
+                setDot(Palette.WARN)
+                main.postDelayed({ if (welcome != null) startStreaming() }, 1000)
+            }
+        }
+    }
+
     private fun stopStreaming() {
         streamJob?.cancel()
+        watchJob?.cancel()
         lifecycleScope.launch {
-            try {
-                streamer?.stopStream()
-                streamer?.close()
-            } catch (_: Exception) {}
+            streamLock.withLock {
+                try {
+                    streamer?.stopStream()
+                    streamer?.close()
+                } catch (_: Exception) {}
+            }
         }
     }
 
