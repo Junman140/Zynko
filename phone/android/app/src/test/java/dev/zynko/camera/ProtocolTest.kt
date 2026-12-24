@@ -1,0 +1,25 @@
+package dev.zynko.camera
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ProtocolTest {
+    @Test
+    fun pairingCodeMatchesTheHub() {
+        // Same vector as the hub's test (zynko-link messages.rs).
+        assertEquals("757438", Protocol.pairingCode("AB12", "n1"))
+    }
+
+    @Test
+    fun parsesHubMessages() {
+        assertEquals(HubMsg.Tally(live = true, next = false), HubMsg.parse("""{"t":"tally","live":true,"next":false}"""))
+        val w = HubMsg.parse(
+            """{"t":"welcome","token":null,"camera":2,"hub_name":"Hub","srt_port":9702,"srt_passphrase":"abc","stream":{"width":1920,"height":1080,"fps":30,"bitrate_kbps":12000,"codec":"h264","key_frame_s":1}}"""
+        ) as HubMsg.Welcome
+        assertNull(w.token)
+        assertEquals(9702, w.srtPort)
+        assertEquals(30, w.stream.fps)
+        assertNull(HubMsg.parse("""{"t":"something_new"}"""))
+    }
+}

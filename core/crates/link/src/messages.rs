@@ -152,5 +152,7 @@ mod tests {
         assert_eq!(a, pairing_code("AB12", "n1"));
         assert_ne!(a, pairing_code("ab12", "n2"));
         assert_ne!(a, pairing_code("ab13", "n1"));
+        // The phone app checks the same value (PairingCodeTest.kt).
+        assert_eq!(a, "757438");
     }
 }
