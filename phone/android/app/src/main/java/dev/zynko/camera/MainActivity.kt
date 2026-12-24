@@ -224,8 +224,22 @@ class MainActivity : AppCompatActivity(), HubLink.Listener {
             run = { block -> lifecycleScope.launch { try { block() } catch (_: Exception) {} } },
             switchCamera = { id -> lifecycleScope.launch { try { streamer?.setCameraId(id) } catch (_: Exception) {} } },
         )
-        root.addView(tray.view, FrameLayout.LayoutParams(dp(420f), WRAP_CONTENT, Gravity.BOTTOM or Gravity.START).apply {
-            leftMargin = pad; bottomMargin = pad + dp(64f)
+        root.addView(tray.scrim, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // The tray takes the left side, top to bottom, and scrolls inside.
+        root.addView(tray.view, FrameLayout.LayoutParams(dp(400f), MATCH_PARENT, Gravity.START).apply {
+            leftMargin = pad; topMargin = dp(12f); bottomMargin = dp(12f)
+        })
+        // Android back closes the tray first.
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (tray.isOpen()) {
+                    tray.close()
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            }
         })
 
         // Centre card: finding the hub, pairing, problems.

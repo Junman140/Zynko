@@ -25,12 +25,50 @@ class CameraTray(
     private val run: (suspend () -> Unit) -> Unit,
     private val switchCamera: (String) -> Unit,
 ) {
+    /** What the tray shows; it scrolls when the screen is short. */
+    private val content: LinearLayout = LinearLayout(ctx).apply {
+        orientation = LinearLayout.VERTICAL
+    }
+
+    /** Fills the screen behind the tray: a tap outside it closes the tray. */
+    val scrim: View = View(ctx).apply {
+        visibility = View.GONE
+        setOnClickListener { close() }
+    }
+
     val view: LinearLayout = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
         background = pill(ctx, Palette.INK, 18f)
-        setPadding(ctx.dp(18f), ctx.dp(14f), ctx.dp(18f), ctx.dp(14f))
+        setPadding(ctx.dp(18f), ctx.dp(10f), ctx.dp(18f), ctx.dp(14f))
         visibility = View.GONE
         isClickable = true
+        val header = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(ctx).apply {
+                text = "Camera"
+                setTextColor(Palette.PAPER)
+                textSize = 17f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+            }, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(TextView(ctx).apply {
+                text = "Done"
+                setTextColor(Palette.INK)
+                textSize = 15f
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                gravity = Gravity.CENTER
+                minHeight = ctx.dp(40f)
+                setPadding(ctx.dp(18f), ctx.dp(8f), ctx.dp(18f), ctx.dp(8f))
+                background = pill(ctx, Palette.PAPER, 20f)
+                setOnClickListener { close() }
+                contentDescription = "Close camera controls"
+            })
+        }
+        addView(header)
+        addView(android.widget.ScrollView(ctx).apply {
+            isVerticalScrollBarEnabled = false
+            addView(content)
+        }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
     }
 
     /** A wider back camera, if the phone lets apps use one. */
@@ -46,10 +84,12 @@ class CameraTray(
 
     fun close() {
         view.visibility = View.GONE
+        scrim.visibility = View.GONE
     }
 
     fun open() {
         build()
+        scrim.visibility = View.VISIBLE
         view.visibility = View.VISIBLE
     }
 
@@ -115,16 +155,16 @@ class CameraTray(
     }
 
     private fun build() {
-        view.removeAllViews()
+        content.removeAllViews()
         val src = source()
         val settings = src?.settings
         if (settings == null) {
-            view.addView(title("The camera is starting…"))
+            content.addView(title("The camera is starting…"))
             return
         }
 
         // Lens: a wider lens only shows when the phone offers one to apps.
-        view.addView(title("LENS"))
+        content.addView(title("LENS"))
         val zoom = settings.zoom
         val range = zoom.availableRatioRange
         val lenses = mutableListOf<View>()
@@ -148,7 +188,7 @@ class CameraTray(
         }
         if (range.upper >= 2f) lenses += choice("2×", false) { run { zoom.setZoomRatio(2f) } }
         if (range.upper >= 4f) lenses += choice("4×", false) { run { zoom.setZoomRatio(4f) } }
-        view.addView(row(*lenses.toTypedArray()))
+        content.addView(row(*lenses.toTypedArray()))
 
         // Focus: Auto keeps refocusing as people move; Manual holds a distance.
         val focus = settings.focus
@@ -156,7 +196,7 @@ class CameraTray(
         val canManual = CaptureRequest.CONTROL_AF_MODE_OFF in focus.availableAutoModes &&
             focus.availableLensDistanceRange.upper > 0f
         val focusIsAuto = focus.autoMode != CaptureRequest.CONTROL_AF_MODE_OFF
-        view.addView(title("FOCUS"))
+        content.addView(title("FOCUS"))
         val focusChoices = mutableListOf(
             choice("Auto", focusIsAuto) {
                 run { focus.setAutoMode(if (autoFocus in focus.availableAutoModes) autoFocus else focus.availableAutoModes.first()) }
@@ -169,15 +209,15 @@ class CameraTray(
                 build()
             }
         }
-        view.addView(row(*focusChoices.toTypedArray()))
+        content.addView(row(*focusChoices.toTypedArray()))
         if (canManual && !focusIsAuto) {
             val d = focus.availableLensDistanceRange
-            view.addView(TextView(ctx).apply {
+            content.addView(TextView(ctx).apply {
                 text = "Far  ←→  Near"
                 setTextColor(Palette.IDLE)
                 textSize = 12f
             })
-            view.addView(
+            content.addView(
                 slider(100, ((focus.lensDistance - d.lower) / (d.upper - d.lower) * 100).toInt()) { p ->
                     run { focus.setLensDistance(d.lower + (d.upper - d.lower) * p / 100f) }
                 },
@@ -198,8 +238,8 @@ class CameraTray(
             label.textSize = 13f
             label.setPadding(0, ctx.dp(10f), 0, ctx.dp(2f))
             showEv(exposure.compensation)
-            view.addView(label)
-            view.addView(
+            content.addView(label)
+            content.addView(
                 slider(ev.upper - ev.lower, exposure.compensation - ev.lower) { p ->
                     val c = ev.lower + p
                     showEv(c)
@@ -208,7 +248,7 @@ class CameraTray(
                 LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT),
             )
             if (exposure.isLockAvailable) {
-                view.addView(row(
+                content.addView(row(
                     choice("Reset", false) { run { exposure.setCompensation(0) }; build() },
                     choice(if (exposure.isLocked) "Locked" else "Lock", exposure.isLocked) {
                         run { exposure.setIsLocked(!exposure.isLocked) }
@@ -228,9 +268,9 @@ class CameraTray(
             "Fluorescent" to CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT,
         ).filter { it.second in wb.availableAutoModes }
         if (modes.size > 1) {
-            view.addView(title("WHITE BALANCE"))
+            content.addView(title("WHITE BALANCE"))
             val current = wb.autoMode
-            view.addView(row(*modes.map { (name, mode) ->
+            content.addView(row(*modes.map { (name, mode) ->
                 choice(name, current == mode) {
                     run { wb.setAutoMode(mode) }
                     view.postDelayed({ build() }, 150)
